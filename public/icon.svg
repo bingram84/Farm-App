@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <!-- Rich Purple Gradient Background -->
+    <linearGradient id="purpleBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#3b0764"/>
+      <stop offset="50%" stop-color="#581c87"/>
+      <stop offset="100%" stop-color="#1e1b4b"/>
+    </linearGradient>
+
+    <!-- Vibrant Gold/Yellow Gradient -->
+    <linearGradient id="goldGlow" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fef08a"/>
+      <stop offset="50%" stop-color="#facc15"/>
+      <stop offset="100%" stop-color="#ca8a04"/>
+    </linearGradient>
+
+    <linearGradient id="yellowPrimary" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#fef08a"/>
+      <stop offset="100%" stop-color="#eab308"/>
+    </linearGradient>
+
+    <!-- Drop Shadow Filter -->
+    <filter id="dropShadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#000000" flood-opacity="0.5"/>
+    </filter>
+  </defs>
+
+  <!-- Squircle Base -->
+  <rect width="512" height="512" rx="112" fill="url(#purpleBg)"/>
+
+  <!-- Outer Yellow Border Accent -->
+  <rect x="24" y="24" width="464" height="464" rx="92" fill="none" stroke="url(#goldGlow)" stroke-width="8" opacity="0.85"/>
+  <rect x="36" y="36" width="440" height="440" rx="80" fill="none" stroke="#facc15" stroke-width="2" opacity="0.3"/>
+
+  <!-- Central "QK" Monogram with Farm Accent -->
+  <g filter="url(#dropShadow)">
+    <!-- Letter Q -->
+    <!-- Outer Q Circle -->
+    <path d="M 175 135 C 118 135 75 178 75 235 C 75 292 118 335 175 335 C 204 335 229 323 248 304 L 232 288 C 217 301 197 309 175 309 C 134 309 101 276 101 235 C 101 194 134 161 175 161 C 216 161 249 194 249 235 C 249 251 244 265 235 277 L 253 294 C 266 278 274 257 274 235 C 274 178 232 135 175 135 Z" fill="url(#goldGlow)" />
+    <!-- Q Tail (Wheat Leaf Flourish) -->
+    <path d="M 210 258 C 230 278 258 315 288 342 C 293 346 300 342 296 335 C 282 310 260 283 238 268 Z" fill="url(#yellowPrimary)" />
+
+    <!-- Letter K -->
+    <!-- Vertical Stem -->
+    <rect x="298" y="135" width="28" height="200" rx="8" fill="url(#goldGlow)" />
+    <!-- Upper Arm -->
+    <path d="M 318 235 L 402 144 C 408 138 418 142 418 150 L 418 165 C 418 171 414 177 408 183 L 348 245 Z" fill="url(#goldGlow)" />
+    <!-- Lower Arm -->
+    <path d="M 338 225 L 410 322 C 415 329 410 338 401 338 L 382 338 C 375 338 369 334 364 327 L 318 255 Z" fill="url(#goldGlow)" />
+  </g>
+
+  <!-- Top Wheat Ear Canopy -->
+  <path d="M 215 102 C 232 88 256 82 256 82 C 256 82 280 88 297 102" fill="none" stroke="url(#goldGlow)" stroke-width="6" stroke-linecap="round" opacity="0.9"/>
+  <circle cx="256" cy="78" r="5" fill="#fef08a"/>
+
+  <!-- Subtitle Badge -->
+  <rect x="106" y="385" width="300" height="52" rx="26" fill="#2e1065" stroke="url(#goldGlow)" stroke-width="3"/>
+  <text x="256" y="419" font-family="'Plus Jakarta Sans', system-ui, -apple-system, sans-serif" font-weight="800" font-size="21" fill="#fef08a" text-anchor="middle" letter-spacing="3">QK FARM MANAGEMENT</text>
+</svg>

@@ -1,0 +1,143 @@
+{
+  "entities": {
+    "Animal": {
+      "title": "Animal",
+      "description": "Livestock animal record including tag, species, breed, status, lineage, and physical metrics",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "tagNumber": { "type": "string", "maxLength": 64 },
+        "name": { "type": "string", "maxLength": 128 },
+        "species": { "type": "string", "enum": ["cattle", "sheep", "goat", "swine", "poultry", "equine", "other"] },
+        "breed": { "type": "string", "maxLength": 128 },
+        "sex": { "type": "string", "enum": ["M", "F", "castrated"] },
+        "birthDate": { "type": "string" },
+        "status": { "type": "string", "enum": ["active", "sold", "deceased", "quarantine"] },
+        "pasture": { "type": "string", "maxLength": 128 },
+        "currentWeightLbs": { "type": "number" },
+        "damTag": { "type": "string", "maxLength": 64 },
+        "sireTag": { "type": "string", "maxLength": 64 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" },
+        "ownerId": { "type": "string" }
+      },
+      "required": ["id", "tagNumber", "species", "breed", "sex", "status", "ownerId"]
+    },
+    "HarvestYield": {
+      "title": "HarvestYield",
+      "description": "Field crop or harvest yield record",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "crop": { "type": "string", "maxLength": 128 },
+        "fieldLocation": { "type": "string", "maxLength": 128 },
+        "harvestDate": { "type": "string" },
+        "quantity": { "type": "number" },
+        "unit": { "type": "string", "maxLength": 32 },
+        "qualityGrade": { "type": "string", "maxLength": 64 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string" },
+        "ownerId": { "type": "string" }
+      },
+      "required": ["id", "crop", "fieldLocation", "harvestDate", "quantity", "unit", "ownerId"]
+    },
+    "AnimalHarvest": {
+      "title": "AnimalHarvest",
+      "description": "Animal fleece, shearing, wool or fiber yield record",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "animalId": { "type": "string" },
+        "animalTag": { "type": "string", "maxLength": 64 },
+        "date": { "type": "string" },
+        "weightLbs": { "type": "number" },
+        "qualityGrade": { "type": "string", "maxLength": 64 },
+        "fiberType": { "type": "string", "maxLength": 64 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string" },
+        "ownerId": { "type": "string" }
+      },
+      "required": ["id", "animalId", "animalTag", "date", "weightLbs", "ownerId"]
+    },
+    "MedicalRecord": {
+      "title": "MedicalRecord",
+      "description": "Veterinary treatment, vaccine, or medication entry for livestock",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "animalId": { "type": "string" },
+        "animalTag": { "type": "string", "maxLength": 64 },
+        "date": { "type": "string" },
+        "type": { "type": "string", "maxLength": 128 },
+        "treatment": { "type": "string", "maxLength": 256 },
+        "dosage": { "type": "string", "maxLength": 128 },
+        "administeredBy": { "type": "string", "maxLength": 128 },
+        "withdrawalDays": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string" },
+        "ownerId": { "type": "string" }
+      },
+      "required": ["id", "animalId", "animalTag", "date", "type", "treatment", "ownerId"]
+    },
+    "GrazingRotation": {
+      "title": "GrazingRotation",
+      "description": "Pasture movement and rotational grazing log",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "pastureId": { "type": "string", "maxLength": 128 },
+        "groupId": { "type": "string", "maxLength": 128 },
+        "startDate": { "type": "string" },
+        "endDate": { "type": "string" },
+        "headCount": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string" },
+        "ownerId": { "type": "string" }
+      },
+      "required": ["id", "pastureId", "groupId", "startDate", "headCount", "ownerId"]
+    },
+    "CalendarEvent": {
+      "title": "CalendarEvent",
+      "description": "Farm event synced to Google Calendar",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "googleEventId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 256 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "eventDate": { "type": "string" },
+        "category": { "type": "string", "enum": ["medical", "grazing", "harvest", "breeding", "general"] },
+        "syncedAt": { "type": "string" },
+        "ownerId": { "type": "string" }
+      },
+      "required": ["id", "title", "eventDate", "category", "ownerId"]
+    }
+  },
+  "firestore": {
+    "/animals/{animalId}": {
+      "schema": "Animal",
+      "description": "Livestock animals"
+    },
+    "/harvests/{harvestId}": {
+      "schema": "HarvestYield",
+      "description": "Crop harvest yields"
+    },
+    "/animalHarvests/{harvestId}": {
+      "schema": "AnimalHarvest",
+      "description": "Shearing / wool harvests"
+    },
+    "/medicalRecords/{recordId}": {
+      "schema": "MedicalRecord",
+      "description": "Veterinary medical records"
+    },
+    "/grazingRotations/{rotationId}": {
+      "schema": "GrazingRotation",
+      "description": "Pasture rotational grazing entries"
+    },
+    "/calendarEvents/{eventId}": {
+      "schema": "CalendarEvent",
+      "description": "Synced Google Calendar events"
+    }
+  }
+}

@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#4c1d95"/>
+      <stop offset="100%" stop-color="#1e1b4b"/>
+    </linearGradient>
+    <linearGradient id="goldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fde047"/>
+      <stop offset="100%" stop-color="#eab308"/>
+    </linearGradient>
+  </defs>
+  <!-- Background -->
+  <rect width="512" height="512" rx="112" fill="url(#bgGrad)"/>
+  
+  <!-- Outer Gold Badge Ring -->
+  <rect x="32" y="32" width="448" height="448" rx="88" fill="none" stroke="url(#goldGrad)" stroke-width="12" opacity="0.4"/>
+  
+  <!-- QK Brand Emblem -->
+  <g transform="translate(100, 110)">
+    <!-- Wheat / Barn / Livestock Silhouette Blend -->
+    <!-- Barn Shape -->
+    <path d="M 156,50 L 280,130 L 280,270 L 32,270 L 32,130 Z" fill="none" stroke="url(#goldGrad)" stroke-width="20" stroke-linejoin="round"/>
+    <!-- Center Wheat Ear -->
+    <path d="M 156,90 L 156,250 M 156,120 L 120,90 M 156,120 L 192,90 M 156,160 L 110,130 M 156,160 L 202,130 M 156,200 L 110,170 M 156,200 L 202,170" fill="none" stroke="url(#goldGrad)" stroke-width="16" stroke-linecap="round"/>
+  </g>
+  
+  <!-- QK Text Monogram -->
+  <text x="256" y="440" font-family="system-ui, -apple-system, sans-serif" font-weight="900" font-size="80" fill="#fde047" text-anchor="middle" letter-spacing="6">QK FARM</text>
+</svg>

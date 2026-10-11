@@ -1,0 +1,20 @@
+{
+  "appId": "com.qkfarm.management",
+  "appName": "QK Farm Management",
+  "webDir": "dist",
+  "bundledWebRuntime": false,
+  "server": {
+    "androidScheme": "https"
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 2000,
+      "backgroundColor": "#4c1d95",
+      "showSpinner": false
+    },
+    "StatusBar": {
+      "style": "DARK",
+      "backgroundColor": "#4c1d95"
+    }
+  }
+}
