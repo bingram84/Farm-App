@@ -115,15 +115,15 @@ interface FarmContextType {
 const FarmContext = createContext<FarmContextType | undefined>(undefined);
 
 const STORAGE_KEYS = {
-  ANIMALS: 'agricore_animals_v1',
-  MEDICAL: 'agricore_medical_v1',
+  ANIMALS: 'agricore_animals_v2',
+  MEDICAL: 'agricore_medical_v2',
   HARVESTS: 'agricore_harvests_v1',
   ANIMAL_HARVESTS: 'agricore_animal_harvests_v1',
-  BREEDING: 'agricore_breeding_v1',
+  BREEDING: 'agricore_breeding_v2',
   FIELDS: 'agricore_fields_v1',
   PASTURES: 'agricore_pastures_v1',
   LIVESTOCK_GROUPS: 'agricore_groups_v1',
-  GRAZING: 'agricore_grazing_v1',
+  GRAZING: 'agricore_grazing_v2',
   FIELD_NOTES: 'agricore_field_notes_v1'
 };
 

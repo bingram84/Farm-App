@@ -39,7 +39,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
           }`}
         >
           <LayoutDashboard className={`w-5 h-5 ${activeTab === 'dashboard' ? 'stroke-[2.5] text-purple-900' : 'stroke-[1.8]'}`} />
-          <span className="text-[10px] mt-0.5 tracking-tight">Overview</span>
+          <span className="text-[10px] mt-0.5 tracking-tight">Daily</span>
         </button>
 
         {/* Tab 2: Livestock */}

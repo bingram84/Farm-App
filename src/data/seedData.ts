@@ -11,6 +11,13 @@ import {
   FieldNote
 } from '../types/farm';
 
+// Helper to format dynamic dates relative to current date (YYYY-MM-DD)
+export function getRelativeDateStr(daysOffset: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + daysOffset);
+  return d.toISOString().split('T')[0];
+}
+
 export const INITIAL_FIELDS: FieldPlot[] = [
   {
     id: 'fld-1',
@@ -149,13 +156,13 @@ export const INITIAL_ANIMALS: Animal[] = [
     species: 'Cattle',
     sex: 'Female',
     dateOfBirth: '2021-06-01',
-    status: 'Active',
-    pasture: 'Clover Creek Pasture',
+    status: 'Quarantined',
+    pasture: 'Barn Sick Bay Pen 1',
     currentWeightLbs: 1390,
     birthWeightLbs: 78,
     weaningWeightLbs: 565,
     colorMarkings: 'Red body, clear white face and crest',
-    notes: 'Very hardy grazer. Adaptable to varied pasture conditions.',
+    notes: 'Quarantined in Barn Sick Bay Pen 1 for respiratory congestion and left front foot recovery. Temperature stable at 101.9°F, on antibiotic therapy.',
     weights: [
       { id: 'w-9', date: '2024-07-15', weightLbs: 1350 },
       { id: 'w-10', date: '2025-06-01', weightLbs: 1390 }
@@ -232,8 +239,8 @@ export const INITIAL_ANIMALS: Animal[] = [
     species: 'Cattle',
     sex: 'Steer',
     dateOfBirth: '2025-02-22',
-    status: 'Active',
-    pasture: 'Grass Finisher Paddock',
+    status: 'Quarantined',
+    pasture: 'Isolation Paddock 2',
     currentWeightLbs: 790,
     birthWeightLbs: 75,
     weaningWeightLbs: 540,
@@ -244,7 +251,7 @@ export const INITIAL_ANIMALS: Animal[] = [
     sireTag: 'ANG-101',
     sireName: 'Titan King',
     colorMarkings: 'Solid black',
-    notes: 'Progeny of Clover Pride. Rapid average daily gain on pasture mix.',
+    notes: 'Quarantined in Isolation Paddock 2 for acute foot rot in left front claw following gravel puncture. Hoof pared, dressed, and on antibiotic course.',
     weights: [
       { id: 'w-17', date: '2025-02-22', weightLbs: 75 },
       { id: 'w-18', date: '2025-09-01', weightLbs: 540 },
@@ -457,31 +464,65 @@ export const INITIAL_MEDICAL_RECORDS: MedicalRecord[] = [
     id: 'med-3',
     animalId: 'anim-204',
     animalTag: 'ANG-204',
-    date: '2025-04-10',
+    date: getRelativeDateStr(-350),
     type: 'Vaccination',
-    title: 'Bovi-Shield Gold FP 5 L5 HB',
+    title: 'Bovi-Shield Gold FP 5 L5 HB (Annual Booster Due)',
     dosage: '2 mL Subcutaneous (SC) in neck',
     administeredBy: 'Dr. Sarah Adams, DVM',
     withdrawalDays: 21,
-    withdrawalEndDate: '2025-05-01',
-    nextDueDate: '2026-04-10',
-    notes: 'Pre-breeding 5-way viral protection (IBR, BVD 1 & 2, PI3, BRSV) plus 5 strains of Leptospirosis.',
+    withdrawalEndDate: getRelativeDateStr(-329),
+    nextDueDate: getRelativeDateStr(3),
+    notes: 'Annual pre-breeding 5-way viral & 5-strain Lepto protection booster scheduled for herd sire.',
     cost: 32,
     batchOrLotNumber: 'LOT-BSG-9921',
     resolved: true
   },
   {
+    id: 'med-draxxin',
+    animalId: 'anim-112',
+    animalTag: 'HER-112',
+    date: getRelativeDateStr(-3),
+    type: 'Medication',
+    title: 'Draxxin (Tulathromycin 100 mg/mL)',
+    dosage: '22 mL Subcutaneous (Neck)',
+    administeredBy: 'Dr. Sarah Adams, DVM',
+    withdrawalDays: 18,
+    withdrawalEndDate: getRelativeDateStr(15),
+    nextDueDate: getRelativeDateStr(2),
+    notes: 'Quarantined in Sick Bay Pen 1. Treated for acute bronchial congestion and foot rot. Temp 101.9°F, breathing stabilized. Re-check in 2 days.',
+    cost: 118,
+    batchOrLotNumber: 'LOT-DRX-7712',
+    resolved: false
+  },
+  {
+    id: 'med-footrot',
+    animalId: 'anim-402',
+    animalTag: 'ANG-402',
+    date: getRelativeDateStr(-2),
+    type: 'Injury & Treatment',
+    title: 'Excede (Ceftiofur Crystalline Free Acid)',
+    dosage: '20 mL Subcutaneous (Base of ear)',
+    administeredBy: 'Dr. Sarah Adams, DVM',
+    withdrawalDays: 13,
+    withdrawalEndDate: getRelativeDateStr(11),
+    nextDueDate: getRelativeDateStr(1),
+    notes: 'Quarantined in Isolation Paddock 2. Left front hoof punctured by gravel with interdigital phlegmon. Cleaned, pared, and bandaged. Re-examine tomorrow.',
+    cost: 74,
+    batchOrLotNumber: 'LOT-EXC-4091',
+    resolved: false
+  },
+  {
     id: 'med-4',
-    animalId: 'anim-204',
-    animalTag: 'ANG-204',
-    date: '2026-03-28',
+    animalId: 'anim-208',
+    animalTag: 'ANG-208',
+    date: getRelativeDateStr(-24),
     type: 'Medication',
     title: 'Nuflor (Florfenicol 300 mg/mL)',
     dosage: '28 mL Subcutaneous (Neck)',
     administeredBy: 'Dr. Sarah Adams, DVM',
     withdrawalDays: 28,
-    withdrawalEndDate: '2026-04-25',
-    notes: 'Treated for early bronchial respiration symptoms following heavy damp cold front. Lung sounds clear on follow-up.',
+    withdrawalEndDate: getRelativeDateStr(4),
+    notes: 'Treated for early bronchial respiration symptoms following heavy damp cold front. Meat withdrawal hold ends in 4 days.',
     cost: 68,
     batchOrLotNumber: 'LOT-NFL-4418',
     resolved: true
@@ -490,14 +531,15 @@ export const INITIAL_MEDICAL_RECORDS: MedicalRecord[] = [
     id: 'med-5',
     animalId: 'anim-310',
     animalTag: 'ANG-310',
-    date: '2024-05-15',
+    date: getRelativeDateStr(-175),
     type: 'Vaccination',
-    title: 'Vision 7 with SPUR (Blackleg Clostridial)',
+    title: 'Vision 7 with SPUR (Blackleg Clostridial Booster)',
     dosage: '2 mL Subcutaneous',
     administeredBy: 'Farm Lead Joe',
     withdrawalDays: 21,
-    withdrawalEndDate: '2024-06-05',
-    notes: 'Spring booster for 7 clostridial types.',
+    withdrawalEndDate: getRelativeDateStr(-154),
+    nextDueDate: getRelativeDateStr(6),
+    notes: 'Semi-annual booster for 7 clostridial blackleg types due this week.',
     cost: 18,
     resolved: true
   },
@@ -505,15 +547,15 @@ export const INITIAL_MEDICAL_RECORDS: MedicalRecord[] = [
     id: 'med-6',
     animalId: 'anim-311',
     animalTag: 'ANG-311',
-    date: '2025-05-20',
+    date: getRelativeDateStr(-180),
     type: 'Vaccination',
-    title: 'Bar-Vac 7 (Clostridium Chauvoei-Septicum)',
+    title: 'Bar-Vac 7 Clostridial Immunization',
     dosage: '5 mL SC',
     administeredBy: 'Farm Lead Joe',
     withdrawalDays: 21,
-    withdrawalEndDate: '2025-06-10',
-    nextDueDate: '2026-05-20',
-    notes: 'Weaning calf immunization protocol.',
+    withdrawalEndDate: getRelativeDateStr(-159),
+    nextDueDate: getRelativeDateStr(10),
+    notes: 'Heifer immunization protocol booster scheduled.',
     cost: 16,
     batchOrLotNumber: 'BV7-3021',
     resolved: true
@@ -574,11 +616,11 @@ export const INITIAL_BREEDING_RECORDS: BreedingRecord[] = [
     sireTag: 'ANG-101',
     sireName: 'Titan King',
     species: 'Cattle',
-    breedingDate: '2025-06-15',
+    breedingDate: getRelativeDateStr(-281),
     method: 'Natural Service',
-    expectedDueDate: '2026-03-25', // ~283 days for cattle
+    expectedDueDate: getRelativeDateStr(2), // Due in 2 days (Imminent calving watch!)
     confirmedPregnant: true,
-    notes: 'Confirmed by ultrasound at 60 days. Single fetus detected with strong heartbeat.',
+    notes: 'Imminent calving watch! Transferred to Maternity Pen A. Showing relaxed pelvic ligaments and active udder development.',
     outcome: 'Pending'
   },
   {
@@ -589,11 +631,11 @@ export const INITIAL_BREEDING_RECORDS: BreedingRecord[] = [
     sireTag: 'ANG-101',
     sireName: 'Titan King',
     species: 'Cattle',
-    breedingDate: '2025-07-02',
+    breedingDate: getRelativeDateStr(-277),
     method: 'Natural Service',
-    expectedDueDate: '2026-04-11',
+    expectedDueDate: getRelativeDateStr(6), // Due in 6 days
     confirmedPregnant: true,
-    notes: 'Palpation check confirmed positive. Scheduled for pre-calving pen transition in late March.',
+    notes: 'Ultrasound confirmed single bull calf. Scheduled for pre-calving maternity pen move in 3 days.',
     outcome: 'Pending'
   },
   {
@@ -604,11 +646,26 @@ export const INITIAL_BREEDING_RECORDS: BreedingRecord[] = [
     sireTag: 'SHP-001',
     sireName: 'Silver Horn',
     species: 'Sheep',
-    breedingDate: '2025-11-01',
+    breedingDate: getRelativeDateStr(-146),
     method: 'Natural Service',
-    expectedDueDate: '2026-03-28', // ~147 days for sheep
+    expectedDueDate: getRelativeDateStr(1), // Due Tomorrow!
     confirmedPregnant: true,
-    notes: 'Marked with breeding crayon on Nov 1. Ultrasound confirms twins.',
+    notes: 'High priority lambing watch! Ultrasound confirmed twins. Moved to lambing jug barn stall.',
+    outcome: 'Pending'
+  },
+  {
+    id: 'brd-4',
+    damId: 'anim-202',
+    damTag: 'ANG-202',
+    damName: 'Black Diamond',
+    sireTag: 'ANG-101',
+    sireName: 'Titan King',
+    species: 'Cattle',
+    breedingDate: getRelativeDateStr(-271),
+    method: 'Natural Service',
+    expectedDueDate: getRelativeDateStr(12), // Due in 12 days
+    confirmedPregnant: true,
+    notes: 'Palpation check confirmed positive. Healthy maternal appetite and steady body condition.',
     outcome: 'Pending'
   }
 ];
@@ -961,13 +1018,6 @@ export const INITIAL_LIVESTOCK_GROUPS: LivestockGroup[] = [
     notes: 'Registered Angus and Hereford mature bulls.'
   }
 ];
-
-// Helper to format dynamic dates relative to current date
-function getRelativeDateStr(daysOffset: number): string {
-  const d = new Date();
-  d.setDate(d.getDate() + daysOffset);
-  return d.toISOString().split('T')[0];
-}
 
 export const INITIAL_GRAZING_ROTATIONS: GrazingRotation[] = [
   // 1. Current Active Rotations (spanning today)

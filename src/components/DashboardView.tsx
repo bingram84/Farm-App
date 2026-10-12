@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useFarm } from '../context/FarmContext';
+import { DailyOverview } from './DailyOverview';
 import { 
   Beef, 
   Wheat, 
@@ -15,18 +16,26 @@ import {
   Sparkles,
   Scissors,
   Mic,
-  Compass
+  Compass,
+  FileText,
+  BarChart3,
+  CalendarClock,
+  ChevronDown,
+  Check
 } from 'lucide-react';
 import { Animal } from '../types/farm';
 
 interface DashboardViewProps {
   onSelectAnimal: (animal: Animal) => void;
-  onNavigateTab: (tab: 'livestock' | 'harvest' | 'medical' | 'breeding' | 'grazing') => void;
+  onNavigateTab: (tab: 'livestock' | 'harvest' | 'medical' | 'breeding' | 'grazing' | 'field-notes') => void;
   onOpenNewAnimal: () => void;
   onOpenNewHarvest: () => void;
   onOpenNewAnimalHarvest?: () => void;
   onOpenNewMedical: () => void;
+  onOpenNewGrazing?: () => void;
   onOpenVoice?: () => void;
+  onRegisterProgeny?: (damAnimal: Animal) => void;
+  onAddMedicalForAnimal?: (animal: Animal) => void;
 }
 
 export const DashboardView: React.FC<DashboardViewProps> = ({
@@ -36,8 +45,25 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onOpenNewHarvest,
   onOpenNewAnimalHarvest,
   onOpenNewMedical,
-  onOpenVoice
+  onOpenNewGrazing,
+  onOpenVoice,
+  onRegisterProgeny,
+  onAddMedicalForAnimal
 }) => {
+  const [dashboardMode, setDashboardMode] = useState<'briefing' | 'analytics' | 'both'>('briefing');
+  const [modeDropdownOpen, setModeDropdownOpen] = useState(false);
+  const modeDropdownRef = React.useRef<HTMLDivElement>(null);
+
+  React.useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (modeDropdownRef.current && !modeDropdownRef.current.contains(e.target as Node)) {
+        setModeDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
   const { 
     animals, 
     harvestYields, 
@@ -58,24 +84,111 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const recentAnimals = animals.slice(0, 5);
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       
-      {/* Editorial Welcome Header */}
-      <div className="border-b border-stone-200 pb-5 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+      {/* Editorial Welcome Header with View Mode Switcher */}
+      <div className="border-b border-stone-200 pb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-stone-900">
-            Farm Operations Dashboard
+          <h1 className="text-2xl font-bold tracking-tight text-stone-900 flex items-center gap-2.5">
+            <span>Farm Operations & Daily Overview</span>
           </h1>
           <p className="text-sm text-stone-500 mt-1">
-            Real-time livestock registry, genetic progeny tracking, and harvest yield analytics.
+            Real-time daily herd briefing, sick animal watch, gestation birthing countdowns, pasture days, and harvest yield analytics.
           </p>
         </div>
-        <div className="flex items-center gap-2 text-xs text-stone-500">
-          <span>Active Season: 2026</span>
-          <span aria-hidden="true">·</span>
-          <span>Updated: Today</span>
+
+        {/* View Mode Dropdown Menu (Replaces horizontal buttons across top) */}
+        <div className="relative shrink-0 self-start sm:self-auto" ref={modeDropdownRef}>
+          <button
+            onClick={() => setModeDropdownOpen(prev => !prev)}
+            className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-purple-900 text-yellow-300 hover:bg-purple-800 font-bold text-xs sm:text-sm border border-purple-950 transition-all shadow-2xs group"
+            aria-expanded={modeDropdownOpen}
+            title="Switch Dashboard View Mode"
+          >
+            {dashboardMode === 'briefing' && <CalendarClock className="w-4 h-4 text-yellow-300" />}
+            {dashboardMode === 'analytics' && <BarChart3 className="w-4 h-4 text-yellow-300" />}
+            {dashboardMode === 'both' && <FileText className="w-4 h-4 text-yellow-300" />}
+            <span>
+              {dashboardMode === 'briefing' ? 'Daily Briefing' :
+               dashboardMode === 'analytics' ? 'Herd & Yield Analytics' :
+               'Combined Overview'}
+            </span>
+            <ChevronDown className={`w-3.5 h-3.5 text-yellow-300/80 transition-transform duration-200 ${modeDropdownOpen ? 'rotate-180' : ''}`} />
+          </button>
+
+          {modeDropdownOpen && (
+            <div className="absolute right-0 mt-2 w-64 bg-white rounded-xl shadow-xl border border-stone-200 py-1.5 z-50 text-xs animate-in fade-in slide-in-from-top-1 duration-150">
+              <div className="px-3.5 py-1.5 text-[10px] font-bold text-stone-400 uppercase tracking-wider border-b border-stone-100 flex items-center justify-between">
+                <span>Dashboard View</span>
+                <span className="text-[10px] text-purple-900 font-mono">Mode</span>
+              </div>
+              <div className="py-1">
+                <button
+                  onClick={() => { setDashboardMode('briefing'); setModeDropdownOpen(false); }}
+                  className={`w-full text-left px-3.5 py-2 flex items-center justify-between transition-colors ${
+                    dashboardMode === 'briefing' ? 'bg-purple-50 text-purple-950 font-bold' : 'text-stone-700 hover:bg-stone-50'
+                  }`}
+                >
+                  <div className="flex items-center gap-2">
+                    <CalendarClock className="w-4 h-4 text-purple-900" />
+                    <span>Daily Briefing</span>
+                  </div>
+                  {dashboardMode === 'briefing' && <Check className="w-3.5 h-3.5 text-purple-900" />}
+                </button>
+                <button
+                  onClick={() => { setDashboardMode('analytics'); setModeDropdownOpen(false); }}
+                  className={`w-full text-left px-3.5 py-2 flex items-center justify-between transition-colors ${
+                    dashboardMode === 'analytics' ? 'bg-purple-50 text-purple-950 font-bold' : 'text-stone-700 hover:bg-stone-50'
+                  }`}
+                >
+                  <div className="flex items-center gap-2">
+                    <BarChart3 className="w-4 h-4 text-purple-900" />
+                    <span>Herd & Yield Analytics</span>
+                  </div>
+                  {dashboardMode === 'analytics' && <Check className="w-3.5 h-3.5 text-purple-900" />}
+                </button>
+                <button
+                  onClick={() => { setDashboardMode('both'); setModeDropdownOpen(false); }}
+                  className={`w-full text-left px-3.5 py-2 flex items-center justify-between transition-colors ${
+                    dashboardMode === 'both' ? 'bg-purple-50 text-purple-950 font-bold' : 'text-stone-700 hover:bg-stone-50'
+                  }`}
+                >
+                  <div className="flex items-center gap-2">
+                    <FileText className="w-4 h-4 text-purple-900" />
+                    <span>Combined Overview</span>
+                  </div>
+                  {dashboardMode === 'both' && <Check className="w-3.5 h-3.5 text-purple-900" />}
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </div>
+
+      {/* RENDER DAILY OVERVIEW BRIEFING */}
+      {(dashboardMode === 'briefing' || dashboardMode === 'both') && (
+        <DailyOverview
+          onSelectAnimal={onSelectAnimal}
+          onNavigateTab={onNavigateTab}
+          onRegisterProgeny={onRegisterProgeny}
+          onAddMedicalForAnimal={onAddMedicalForAnimal}
+          onOpenNewMedical={onOpenNewMedical}
+          onOpenNewGrazing={onOpenNewGrazing}
+        />
+      )}
+
+      {/* RENDER ANALYTICS & PRODUCTION SECTIONS */}
+      {(dashboardMode === 'analytics' || dashboardMode === 'both') && (
+        <div className="space-y-8 pt-2">
+          {/* Section Divider if combined */}
+          {dashboardMode === 'both' && (
+            <div className="border-t border-stone-200 pt-6">
+              <h3 className="text-xs font-bold text-stone-500 uppercase tracking-wider mb-4 flex items-center gap-2">
+                <BarChart3 className="w-4 h-4 text-purple-900" />
+                <span>Production Metrics, Livestock Herd Roster & Field Yields</span>
+              </h3>
+            </div>
+          )}
 
       {/* Critical Food Safety / Withdrawal Alert Banner if any animals under active withdrawal */}
       {activeWithdrawals.length > 0 && (
@@ -544,6 +657,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
 
       </div>
+        </div>
+      )}
 
     </div>
   );

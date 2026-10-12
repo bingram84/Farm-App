@@ -218,7 +218,10 @@ function FarmApp() {
             onOpenNewHarvest={handleOpenNewHarvest}
             onOpenNewAnimalHarvest={() => handleOpenNewAnimalHarvest()}
             onOpenNewMedical={() => handleOpenNewMedical()}
+            onOpenNewGrazing={handleOpenNewGrazing}
             onOpenVoice={() => setIsVoiceModalOpen(true)}
+            onRegisterProgeny={handleRegisterProgeny}
+            onAddMedicalForAnimal={(animal) => handleOpenNewMedical(animal)}
           />
         )}
 
