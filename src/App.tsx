@@ -11,6 +11,7 @@ import { LivestockView } from './components/LivestockView';
 import { HarvestView } from './components/HarvestView';
 import { MedicalView } from './components/MedicalView';
 import { BreedingView } from './components/BreedingView';
+import { FieldNotesView } from './components/FieldNotesView';
 import { AnimalDetailModal } from './components/AnimalDetailModal';
 import { AnimalFormModal } from './components/AnimalFormModal';
 import { HarvestFormModal } from './components/HarvestFormModal';
@@ -28,11 +29,10 @@ import { AppStorePublishModal } from './components/AppStorePublishModal';
 import { GoogleDocsReportModal } from './components/GoogleDocsReportModal';
 import { GoogleDriveModal } from './components/GoogleDriveModal';
 import { GoogleCalendarModal } from './components/GoogleCalendarModal';
-import { Animal, HarvestYield, AnimalHarvest, MedicalRecord, GrazingRotation } from './types/farm';
+import { Animal, HarvestYield, AnimalHarvest, MedicalRecord, GrazingRotation, FieldNote } from './types/farm';
 import { Mic, Plus, Scissors, Beef, Wheat, HeartPulse, Compass, X, Store, FileText, HardDrive, Calendar } from 'lucide-react';
-
 function FarmApp() {
-  const { animals, resetToDemoData } = useFarm();
+  const { animals, resetToDemoData, markNoteMigrated } = useFarm();
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard');
 
@@ -52,6 +52,15 @@ function FarmApp() {
   const [isAnimalFormOpen, setIsAnimalFormOpen] = useState(false);
   const [editingAnimal, setEditingAnimal] = useState<Animal | null>(null);
   const [initialParentForNewAnimal, setInitialParentForNewAnimal] = useState<Animal | null>(null);
+  const [selectedNoteForMigration, setSelectedNoteForMigration] = useState<FieldNote | null>(null);
+
+  const handleMigrateFieldNoteToAnimal = (note: FieldNote) => {
+    setEditingAnimal(null);
+    setInitialParentForNewAnimal(null);
+    setInitialVoiceDataForAnimal(null);
+    setSelectedNoteForMigration(note);
+    setIsAnimalFormOpen(true);
+  };
 
   // Field Crop Harvest Modal States
   const [isHarvestFormOpen, setIsHarvestFormOpen] = useState(false);
@@ -257,6 +266,13 @@ function FarmApp() {
           />
         )}
 
+        {activeTab === 'field-notes' && (
+          <FieldNotesView
+            onMigrateToAnimal={(note) => handleMigrateFieldNoteToAnimal(note)}
+            onSelectAnimalByTag={(tag) => handleSelectAnimalByTag(tag)}
+          />
+        )}
+
       </main>
 
       {/* Footer */}
@@ -366,6 +382,14 @@ function FarmApp() {
               </button>
 
               <button
+                onClick={() => { setIsMobileQuickMenuOpen(false); setActiveTab('field-notes'); }}
+                className="p-3 bg-yellow-50 hover:bg-yellow-100/70 border border-yellow-300 rounded-xl flex items-center justify-center gap-2 text-purple-950 font-bold text-xs col-span-2 shadow-2xs"
+              >
+                <FileText className="w-4 h-4 text-purple-900 shrink-0" />
+                <span>Field Birth & Intake Notes (Migrate to Animal)</span>
+              </button>
+
+              <button
                 onClick={() => { setIsMobileQuickMenuOpen(false); setIsGoogleDocsReportOpen(true); }}
                 className="p-3 bg-purple-100 hover:bg-purple-200/80 border border-purple-300 rounded-xl flex items-center justify-center gap-2 text-purple-950 font-bold text-xs col-span-2 shadow-xs"
               >
@@ -424,6 +448,9 @@ function FarmApp() {
         <AnimalDetailModal
           animal={selectedAnimalForDetail}
           onClose={() => setSelectedAnimalForDetail(null)}
+          onEditAnimal={(animal) => {
+            handleOpenEditAnimal(animal);
+          }}
           onRegisterProgeny={(parent) => {
             setSelectedAnimalForDetail(null);
             handleRegisterProgeny(parent);
@@ -446,10 +473,15 @@ function FarmApp() {
           setEditingAnimal(null);
           setInitialParentForNewAnimal(null);
           setInitialVoiceDataForAnimal(null);
+          setSelectedNoteForMigration(null);
         }}
         editAnimal={editingAnimal}
         initialParent={initialParentForNewAnimal}
         initialVoiceData={initialVoiceDataForAnimal}
+        initialFieldNote={selectedNoteForMigration}
+        onMigrateSuccess={(noteId, animalId, animalTag) => {
+          markNoteMigrated(noteId, animalId, animalTag);
+        }}
       />
 
       {/* Modal 3: Field Crop Harvest Add / Edit Form */}

@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useFarm } from '../context/FarmContext';
-import { Animal, MedicalRecord } from '../types/farm';
+import { Animal, MedicalRecord, AnimalStatus } from '../types/farm';
 import { 
   X, 
   GitFork, 
@@ -16,7 +16,13 @@ import {
   TrendingUp,
   Award,
   Scissors,
-  Palette
+  Palette,
+  Edit3,
+  Save,
+  Check,
+  FileText,
+  Tag,
+  Sparkles
 } from 'lucide-react';
 
 interface AnimalDetailModalProps {
@@ -26,6 +32,7 @@ interface AnimalDetailModalProps {
   onAddMedical: (animal: Animal) => void;
   onSelectAnimalByTag: (tag: string) => void;
   onAddAnimalHarvest?: (animal: Animal) => void;
+  onEditAnimal?: (animal: Animal) => void;
 }
 
 export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
@@ -34,9 +41,12 @@ export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
   onRegisterProgeny,
   onAddMedical,
   onSelectAnimalByTag,
-  onAddAnimalHarvest
+  onAddAnimalHarvest,
+  onEditAnimal
 }) => {
   const { 
+    animals,
+    updateAnimal,
     getProgenyForAnimal, 
     getMedicalRecordsForAnimal, 
     getAnimalHarvestsForAnimal,
@@ -45,12 +55,69 @@ export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
     getActiveWithdrawals 
   } = useFarm();
 
-  const [activeTab, setActiveTab] = useState<'progeny' | 'pedigree' | 'medical' | 'weights' | 'wool'>('progeny');
+  // Always bind to the latest version of this animal in farm context
+  const currentAnimal = animals.find(a => a.id === animal?.id) || animal;
+
+  const [activeTab, setActiveTab] = useState<'overview' | 'progeny' | 'pedigree' | 'medical' | 'weights' | 'wool'>('overview');
   const [newWeightInput, setNewWeightInput] = useState('');
   const [newWeightDate, setNewWeightDate] = useState(new Date().toISOString().split('T')[0]);
   const [showWeightForm, setShowWeightForm] = useState(false);
 
-  if (!animal) return null;
+  // Inline Dossier Editing State
+  const [isInlineEditing, setIsInlineEditing] = useState(false);
+  const [saveSuccess, setSaveSuccess] = useState(false);
+  const [editName, setEditName] = useState(currentAnimal?.name || '');
+  const [editRegNum, setEditRegNum] = useState(currentAnimal?.registrationNumber || '');
+  const [editHorns, setEditHorns] = useState(currentAnimal?.hornsDescription || '');
+  const [editAssoc, setEditAssoc] = useState(currentAnimal?.registeredAssociation || '');
+  const [editPasture, setEditPasture] = useState(currentAnimal?.pasture || '');
+  const [editStatus, setEditStatus] = useState<AnimalStatus>(currentAnimal?.status || 'Active');
+  const [editColor, setEditColor] = useState(currentAnimal?.colorMarkings || '');
+  const [editNotes, setEditNotes] = useState(currentAnimal?.notes || '');
+
+  // Keep form in sync when animal updates
+  useEffect(() => {
+    if (currentAnimal) {
+      setEditName(currentAnimal.name || '');
+      setEditRegNum(currentAnimal.registrationNumber || '');
+      setEditHorns(currentAnimal.hornsDescription || '');
+      setEditAssoc(currentAnimal.registeredAssociation || '');
+      setEditPasture(currentAnimal.pasture || '');
+      setEditStatus(currentAnimal.status || 'Active');
+      setEditColor(currentAnimal.colorMarkings || '');
+      setEditNotes(currentAnimal.notes || '');
+    }
+  }, [
+    currentAnimal?.id,
+    currentAnimal?.name,
+    currentAnimal?.registrationNumber,
+    currentAnimal?.hornsDescription,
+    currentAnimal?.registeredAssociation,
+    currentAnimal?.pasture,
+    currentAnimal?.status,
+    currentAnimal?.colorMarkings,
+    currentAnimal?.notes
+  ]);
+
+  const handleSaveInline = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (!currentAnimal) return;
+    updateAnimal(currentAnimal.id, {
+      name: editName.trim(),
+      registrationNumber: editRegNum.trim() || undefined,
+      hornsDescription: editHorns.trim() || undefined,
+      registeredAssociation: editAssoc.trim() || undefined,
+      pasture: editPasture.trim() || undefined,
+      status: editStatus,
+      colorMarkings: editColor.trim() || undefined,
+      notes: editNotes.trim() || undefined
+    });
+    setSaveSuccess(true);
+    setIsInlineEditing(false);
+    setTimeout(() => setSaveSuccess(false), 2500);
+  };
+
+  if (!animal || !currentAnimal) return null;
 
   const progenyList = getProgenyForAnimal(animal.tagNumber);
   const medicalRecords = getMedicalRecordsForAnimal(animal.tagNumber);
@@ -88,28 +155,55 @@ export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
         <div className="p-4 sm:p-5 border-b border-stone-200 bg-stone-50/70 flex items-start justify-between gap-3">
           <div>
             <div className="flex items-center gap-2 text-xs text-stone-500 mb-1">
-              <span className="font-semibold text-emerald-900">{animal.species}</span>
+              <span className="font-semibold text-emerald-900">{currentAnimal.species}</span>
               <span aria-hidden="true">·</span>
-              <span>{animal.breed}</span>
+              <span>{currentAnimal.breed}</span>
               <span aria-hidden="true">·</span>
-              <span>{animal.sex}</span>
+              <span>{currentAnimal.sex}</span>
+              <span aria-hidden="true">·</span>
+              <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                currentAnimal.status === 'Active' ? 'bg-emerald-100 text-emerald-800' :
+                currentAnimal.status === 'Quarantined' ? 'bg-rose-100 text-rose-800' :
+                'bg-stone-200 text-stone-700'
+              }`}>{currentAnimal.status}</span>
             </div>
             <div className="flex items-baseline gap-3">
               <h2 className="text-xl font-bold text-stone-900 tracking-tight font-mono">
-                {animal.tagNumber}
+                {currentAnimal.tagNumber}
               </h2>
-              {animal.name && (
+              {currentAnimal.name && (
                 <span className="text-lg font-medium text-stone-700">
-                  "{animal.name}"
+                  "{currentAnimal.name}"
                 </span>
               )}
             </div>
           </div>
 
           <div className="flex items-center gap-2">
+            {saveSuccess && (
+              <span className="hidden sm:inline-flex items-center gap-1 text-xs font-semibold text-emerald-800 bg-emerald-100 px-2.5 py-1 rounded-md animate-in fade-in">
+                <Check className="w-3.5 h-3.5" />
+                <span>Saved</span>
+              </span>
+            )}
             <button
-              onClick={() => onRegisterProgeny(animal)}
-              className="px-3 py-1.5 text-xs font-semibold text-white bg-emerald-800 hover:bg-emerald-700 rounded-lg transition-colors flex items-center gap-1.5"
+              onClick={() => {
+                if (onEditAnimal) {
+                  onEditAnimal(currentAnimal);
+                } else {
+                  setIsInlineEditing(prev => !prev);
+                  setActiveTab('overview');
+                }
+              }}
+              className="px-3 py-1.5 text-xs font-semibold text-purple-950 bg-yellow-400 hover:bg-yellow-300 border border-yellow-500 rounded-lg transition-colors flex items-center gap-1.5 shadow-2xs"
+              title="Edit Animal Dossier"
+            >
+              <Edit3 className="w-3.5 h-3.5" />
+              <span>Edit Dossier</span>
+            </button>
+            <button
+              onClick={() => onRegisterProgeny(currentAnimal)}
+              className="hidden sm:flex px-3 py-1.5 text-xs font-semibold text-white bg-emerald-800 hover:bg-emerald-700 rounded-lg transition-colors items-center gap-1.5"
             >
               <GitFork className="w-3.5 h-3.5" />
               <span>Register Offspring</span>
@@ -141,21 +235,21 @@ export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
           <div>
             <div className="text-stone-400">Date of Birth / Age</div>
             <div className="font-medium text-stone-800 mt-0.5">
-              {animal.dateOfBirth} <span className="text-stone-400 font-mono">({calculateAge(animal.dateOfBirth)})</span>
+              {currentAnimal.dateOfBirth} <span className="text-stone-400 font-mono">({calculateAge(currentAnimal.dateOfBirth)})</span>
             </div>
           </div>
 
           <div>
             <div className="text-stone-400">Current Pasture / Location</div>
             <div className="font-medium text-stone-800 mt-0.5 truncate">
-              {animal.pasture || 'Not assigned'}
+              {currentAnimal.pasture || 'Not assigned'}
             </div>
           </div>
 
           <div>
             <div className="text-stone-400">Current Weight</div>
             <div className="font-mono font-semibold text-stone-900 mt-0.5">
-              {animal.currentWeightLbs ? `${animal.currentWeightLbs.toLocaleString()} lbs` : 'Not recorded'}
+              {currentAnimal.currentWeightLbs ? `${currentAnimal.currentWeightLbs.toLocaleString()} lbs` : 'Not recorded'}
             </div>
           </div>
 
@@ -167,8 +261,53 @@ export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
           </div>
         </div>
 
+        {/* Extended Identification & Physical Attributes Banner */}
+        {(currentAnimal.registrationNumber || currentAnimal.registeredAssociation || currentAnimal.hornsDescription || currentAnimal.colorMarkings) && (
+          <div className="px-5 py-2.5 bg-stone-50 border-b border-stone-200 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
+            {currentAnimal.registrationNumber && (
+              <div className="flex items-center gap-1.5">
+                <span className="text-stone-400 font-medium">Registration #:</span>
+                <span className="font-mono font-bold text-purple-950 bg-purple-100 px-2 py-0.5 rounded border border-purple-200">
+                  {currentAnimal.registrationNumber}
+                </span>
+              </div>
+            )}
+            {currentAnimal.registeredAssociation && (
+              <div className="flex items-center gap-1.5">
+                <span className="text-stone-400 font-medium">Registry:</span>
+                <span className="font-semibold text-stone-800">{currentAnimal.registeredAssociation}</span>
+              </div>
+            )}
+            {currentAnimal.hornsDescription && (
+              <div className="flex items-center gap-1.5">
+                <span className="text-stone-400 font-medium">Horns:</span>
+                <span className="font-semibold text-stone-800 bg-stone-200/70 px-2 py-0.5 rounded border border-stone-300">
+                  {currentAnimal.hornsDescription}
+                </span>
+              </div>
+            )}
+            {currentAnimal.colorMarkings && (
+              <div className="flex items-center gap-1.5">
+                <span className="text-stone-400 font-medium">Markings:</span>
+                <span className="text-stone-700">{currentAnimal.colorMarkings}</span>
+              </div>
+            )}
+          </div>
+        )}
+
         {/* Modal Tab Controls */}
         <div className="flex items-center gap-1 px-5 pt-3 border-b border-stone-200 bg-stone-50/40 overflow-x-auto">
+          <button
+            onClick={() => setActiveTab('overview')}
+            className={`px-3 py-2 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap flex items-center gap-1.5 ${
+              activeTab === 'overview'
+                ? 'border-purple-900 text-purple-950 font-bold'
+                : 'border-transparent text-stone-500 hover:text-stone-900'
+            }`}
+          >
+            <FileText className="w-3.5 h-3.5" />
+            <span>Profile & Notes</span>
+          </button>
           <button
             onClick={() => setActiveTab('progeny')}
             className={`px-3 py-2 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap ${
@@ -225,6 +364,312 @@ export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
         {/* Tab Content Body (Scrollable) */}
         <div className="flex-1 overflow-y-auto p-5">
           
+          {/* TAB 0: DOSSIER PROFILE, NOTES & INLINE EDITING */}
+          {activeTab === 'overview' && (
+            <div className="space-y-5">
+              {/* Header inside overview tab with mode toggle */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-stone-200">
+                <div>
+                  <h3 className="text-sm font-bold text-stone-900 flex items-center gap-2">
+                    <span>Animal Dossier Profile & Records</span>
+                    <span className={`px-2 py-0.5 text-[11px] font-semibold rounded-md border ${
+                      currentAnimal.status === 'Active' ? 'bg-emerald-50 text-emerald-800 border-emerald-200' :
+                      currentAnimal.status === 'Quarantined' ? 'bg-rose-50 text-rose-800 border-rose-200' :
+                      'bg-stone-100 text-stone-700 border-stone-200'
+                    }`}>
+                      {currentAnimal.status}
+                    </span>
+                  </h3>
+                  <p className="text-xs text-stone-500 mt-0.5">
+                    Complete registration identity, phenotypic horn traits, physical markers, and ongoing dossier notes.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  {onEditAnimal && (
+                    <button
+                      onClick={() => onEditAnimal(currentAnimal)}
+                      className="px-3 py-1.5 text-xs font-semibold text-stone-700 bg-stone-100 hover:bg-stone-200 rounded-lg transition-colors flex items-center gap-1.5"
+                      title="Open full 20+ field editing form"
+                    >
+                      <Sparkles className="w-3.5 h-3.5 text-purple-900" />
+                      <span>Full Form Editor</span>
+                    </button>
+                  )}
+                  <button
+                    onClick={() => setIsInlineEditing(!isInlineEditing)}
+                    className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1.5 ${
+                      isInlineEditing
+                        ? 'bg-stone-200 text-stone-800'
+                        : 'bg-yellow-400 text-purple-950 hover:bg-yellow-300 border border-yellow-500 shadow-2xs'
+                    }`}
+                  >
+                    <Edit3 className="w-3.5 h-3.5" />
+                    <span>{isInlineEditing ? 'Cancel Quick Edit' : 'Quick Edit Dossier'}</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* If Inline Editing Mode is Active */}
+              {isInlineEditing ? (
+                <form onSubmit={handleSaveInline} className="bg-stone-50 border border-stone-200 rounded-xl p-4 sm:p-5 space-y-4 text-xs">
+                  <div className="flex items-center justify-between pb-3 border-b border-stone-200">
+                    <span className="font-bold text-stone-900 text-sm flex items-center gap-1.5">
+                      <Edit3 className="w-4 h-4 text-purple-900" />
+                      <span>Edit Animal Dossier Details</span>
+                    </span>
+                    <span className="text-[11px] text-stone-500 font-mono">Ear Tag #{currentAnimal.tagNumber}</span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                      <label className="block text-stone-700 font-semibold mb-1">Animal Name</label>
+                      <input
+                        type="text"
+                        value={editName}
+                        onChange={(e) => setEditName(e.target.value)}
+                        placeholder="e.g. Bessie, Kingmaker, 401..."
+                        className="w-full px-3 py-2 bg-white border border-stone-300 rounded-lg text-xs font-medium text-stone-900 focus:outline-none focus:ring-2 focus:ring-purple-800"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-stone-700 font-semibold mb-1">Status</label>
+                      <select
+                        value={editStatus}
+                        onChange={(e) => setEditStatus(e.target.value as AnimalStatus)}
+                        className="w-full px-3 py-2 bg-white border border-stone-300 rounded-lg text-xs text-stone-900 focus:outline-none focus:ring-2 focus:ring-purple-800 font-medium"
+                      >
+                        <option value="Active">Active</option>
+                        <option value="Quarantined">Quarantined</option>
+                        <option value="Nursing">Nursing</option>
+                        <option value="Cull">Cull</option>
+                        <option value="Sold">Sold</option>
+                        <option value="Deceased">Deceased</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-stone-700 font-semibold mb-1">
+                        Registration Number <span className="font-normal text-stone-400">(Alpha-numeric / Numeric)</span>
+                      </label>
+                      <input
+                        type="text"
+                        value={editRegNum}
+                        onChange={(e) => setEditRegNum(e.target.value)}
+                        placeholder="e.g. AAA-2019401 or 982310"
+                        className="w-full px-3 py-2 bg-white border border-stone-300 rounded-lg text-xs font-mono font-medium text-stone-900 focus:outline-none focus:ring-2 focus:ring-purple-800"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-stone-700 font-semibold mb-1">
+                        Horn Status / Description
+                      </label>
+                      <input
+                        type="text"
+                        value={editHorns}
+                        onChange={(e) => setEditHorns(e.target.value)}
+                        placeholder="e.g. Polled, Horned, Dehorned, Scurs..."
+                        className="w-full px-3 py-2 bg-white border border-stone-300 rounded-lg text-xs text-stone-900 focus:outline-none focus:ring-2 focus:ring-purple-800"
+                      />
+                      <div className="flex flex-wrap gap-1 mt-1.5">
+                        {['Polled', 'Horned', 'Dehorned', 'Scurs', 'Tipped'].map(p => (
+                          <button
+                            key={p}
+                            type="button"
+                            onClick={() => setEditHorns(p)}
+                            className={`px-2 py-0.5 rounded text-[10px] font-medium border ${
+                              editHorns === p
+                                ? 'bg-purple-900 text-yellow-300 border-purple-950 font-bold'
+                                : 'bg-white text-stone-600 border-stone-200 hover:bg-stone-100'
+                            }`}
+                          >
+                            {p}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-stone-700 font-semibold mb-1">Breed Registry / Association</label>
+                      <input
+                        type="text"
+                        value={editAssoc}
+                        onChange={(e) => setEditAssoc(e.target.value)}
+                        placeholder="e.g. American Angus Association"
+                        className="w-full px-3 py-2 bg-white border border-stone-300 rounded-lg text-xs text-stone-900 focus:outline-none focus:ring-2 focus:ring-purple-800"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-stone-700 font-semibold mb-1">Pasture / Location</label>
+                      <input
+                        type="text"
+                        value={editPasture}
+                        onChange={(e) => setEditPasture(e.target.value)}
+                        placeholder="e.g. North Pasture 1, Barn B..."
+                        className="w-full px-3 py-2 bg-white border border-stone-300 rounded-lg text-xs text-stone-900 focus:outline-none focus:ring-2 focus:ring-purple-800"
+                      />
+                    </div>
+
+                    <div className="sm:col-span-2">
+                      <label className="block text-stone-700 font-semibold mb-1">Color & Markings</label>
+                      <input
+                        type="text"
+                        value={editColor}
+                        onChange={(e) => setEditColor(e.target.value)}
+                        placeholder="e.g. Solid black, white blaze on forehead"
+                        className="w-full px-3 py-2 bg-white border border-stone-300 rounded-lg text-xs text-stone-900 focus:outline-none focus:ring-2 focus:ring-purple-800"
+                      />
+                    </div>
+
+                    <div className="sm:col-span-2">
+                      <label className="block text-stone-700 font-semibold mb-1">
+                        Dossier Notes & Observations
+                      </label>
+                      <textarea
+                        rows={3}
+                        value={editNotes}
+                        onChange={(e) => setEditNotes(e.target.value)}
+                        placeholder="Record health, temperament, calving history, breeding observations..."
+                        className="w-full px-3 py-2 bg-white border border-stone-300 rounded-lg text-xs text-stone-900 focus:outline-none focus:ring-2 focus:ring-purple-800"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-stone-200">
+                    <button
+                      type="button"
+                      onClick={() => setIsInlineEditing(false)}
+                      className="px-3.5 py-1.5 text-xs font-medium text-stone-600 hover:text-stone-900 bg-white border border-stone-200 rounded-lg hover:bg-stone-50"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      className="px-4 py-1.5 text-xs font-semibold text-white bg-emerald-800 hover:bg-emerald-700 rounded-lg transition-colors flex items-center gap-1.5 shadow-xs"
+                    >
+                      <Save className="w-3.5 h-3.5" />
+                      <span>Save Dossier Changes</span>
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                /* View Mode */
+                <div className="space-y-4">
+                  {/* Grid of Profile Details */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div className="p-3.5 bg-stone-50/80 border border-stone-200 rounded-xl space-y-1">
+                      <div className="text-[11px] font-semibold text-stone-500 uppercase tracking-wider">Registration</div>
+                      <div className="font-mono font-bold text-sm text-purple-950">
+                        {currentAnimal.registrationNumber ? (
+                          <span className="bg-purple-100 text-purple-950 px-2 py-0.5 rounded border border-purple-200 inline-block">
+                            {currentAnimal.registrationNumber}
+                          </span>
+                        ) : (
+                          <span className="text-stone-400 font-normal text-xs">Unregistered</span>
+                        )}
+                      </div>
+                      <div className="text-xs text-stone-600 truncate">
+                        {currentAnimal.registeredAssociation || 'No association recorded'}
+                      </div>
+                    </div>
+
+                    <div className="p-3.5 bg-stone-50/80 border border-stone-200 rounded-xl space-y-1">
+                      <div className="text-[11px] font-semibold text-stone-500 uppercase tracking-wider">Horn Trait</div>
+                      <div className="font-semibold text-sm text-stone-900">
+                        {currentAnimal.hornsDescription ? (
+                          <span className="bg-stone-200/80 text-stone-800 px-2 py-0.5 rounded border border-stone-300 inline-block text-xs font-bold">
+                            {currentAnimal.hornsDescription}
+                          </span>
+                        ) : (
+                          <span className="text-stone-400 font-normal text-xs">Not recorded</span>
+                        )}
+                      </div>
+                      <div className="text-xs text-stone-500">
+                        {currentAnimal.hornsDescription?.toLowerCase().includes('polled') ? 'Naturally Polled (Hornless)' : 'Phenotypic expression'}
+                      </div>
+                    </div>
+
+                    <div className="p-3.5 bg-stone-50/80 border border-stone-200 rounded-xl space-y-1">
+                      <div className="text-[11px] font-semibold text-stone-500 uppercase tracking-wider">Color & Markings</div>
+                      <div className="font-medium text-xs text-stone-900 line-clamp-2">
+                        {currentAnimal.colorMarkings || <span className="text-stone-400">Standard breed coat</span>}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Lineage & Parentage Card */}
+                  <div className="p-4 bg-white border border-stone-200 rounded-xl">
+                    <div className="flex items-center justify-between mb-2.5">
+                      <span className="text-xs font-semibold text-stone-800">Pedigree Lineage Parents</span>
+                      <button
+                        onClick={() => setActiveTab('pedigree')}
+                        className="text-xs font-medium text-emerald-800 hover:underline flex items-center gap-1"
+                      >
+                        <span>View Family Tree</span>
+                        <ArrowRight className="w-3 h-3" />
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                      <div className="p-2.5 bg-stone-50 rounded-lg flex items-center justify-between">
+                        <div>
+                          <span className="text-stone-400 block text-[10px]">Sire (Father)</span>
+                          {currentAnimal.sireTag ? (
+                            <button
+                              onClick={() => onSelectAnimalByTag(currentAnimal.sireTag!)}
+                              className="font-mono font-bold text-emerald-900 hover:underline"
+                            >
+                              {currentAnimal.sireTag} {currentAnimal.sireName ? `(${currentAnimal.sireName})` : ''}
+                            </button>
+                          ) : (
+                            <span className="text-stone-500 font-mono">Foundation Sire</span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="p-2.5 bg-stone-50 rounded-lg flex items-center justify-between">
+                        <div>
+                          <span className="text-stone-400 block text-[10px]">Dam (Mother)</span>
+                          {currentAnimal.damTag ? (
+                            <button
+                              onClick={() => onSelectAnimalByTag(currentAnimal.damTag!)}
+                              className="font-mono font-bold text-emerald-900 hover:underline"
+                            >
+                              {currentAnimal.damTag} {currentAnimal.damName ? `(${currentAnimal.damName})` : ''}
+                            </button>
+                          ) : (
+                            <span className="text-stone-500 font-mono">Foundation Dam</span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Animal Dossier Notes Card */}
+                  <div className="p-4 bg-amber-50/40 border border-amber-200/80 rounded-xl space-y-2">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-1.5 text-xs font-bold text-amber-950">
+                        <FileText className="w-4 h-4 text-amber-800" />
+                        <span>Dossier Field Notes & Observations</span>
+                      </div>
+                      <button
+                        onClick={() => setIsInlineEditing(true)}
+                        className="text-xs font-semibold text-amber-900 hover:underline flex items-center gap-1"
+                      >
+                        <Edit3 className="w-3 h-3" />
+                        <span>Edit Notes</span>
+                      </button>
+                    </div>
+                    <p className="text-xs text-stone-700 whitespace-pre-wrap leading-relaxed bg-white/70 p-3 rounded-lg border border-amber-200/50">
+                      {currentAnimal.notes || 'No specific notes recorded for this animal dossier yet. Click "Edit Notes" to record temperament, breeding remarks, or veterinary observations.'}
+                    </p>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
           {/* TAB 1: PROGENY OFFSPRING */}
           {activeTab === 'progeny' && (
             <div className="space-y-4">
@@ -234,11 +679,11 @@ export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
                     Progeny Offspring Registry
                   </h3>
                   <p className="text-xs text-stone-500">
-                    All calves, lambs, or piglets sired or birthed by {animal.name || animal.tagNumber}.
+                    All calves, lambs, or piglets sired or birthed by {currentAnimal.name || currentAnimal.tagNumber}.
                   </p>
                 </div>
                 <button
-                  onClick={() => onRegisterProgeny(animal)}
+                  onClick={() => onRegisterProgeny(currentAnimal)}
                   className="px-3 py-1.5 text-xs font-medium text-emerald-800 bg-emerald-50 hover:bg-emerald-100 rounded-md transition-colors flex items-center gap-1.5"
                 >
                   <Plus className="w-3.5 h-3.5" />
@@ -253,6 +698,8 @@ export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
                       <tr className="bg-stone-50 border-b border-stone-200 text-stone-600">
                         <th className="py-2.5 px-3 font-semibold">Offspring Tag</th>
                         <th className="py-2.5 px-3 font-semibold">Name</th>
+                        <th className="py-2.5 px-3 font-semibold">Registration #</th>
+                        <th className="py-2.5 px-3 font-semibold">Horn Status</th>
                         <th className="py-2.5 px-3 font-semibold">Sex</th>
                         <th className="py-2.5 px-3 font-semibold">Date of Birth</th>
                         <th className="py-2.5 px-3 font-semibold">Other Parent (Dam/Sire)</th>
@@ -263,8 +710,8 @@ export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
                     </thead>
                     <tbody className="divide-y divide-stone-100">
                       {progenyList.map(prog => {
-                        const otherParentTag = animal.sex === 'Female' ? prog.sireTag : prog.damTag;
-                        const otherParentName = animal.sex === 'Female' ? prog.sireName : prog.damName;
+                        const otherParentTag = currentAnimal.sex === 'Female' ? prog.sireTag : prog.damTag;
+                        const otherParentName = currentAnimal.sex === 'Female' ? prog.sireName : prog.damName;
 
                         return (
                           <tr key={prog.id} className="hover:bg-stone-50 transition-colors">
@@ -273,6 +720,24 @@ export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
                             </td>
                             <td className="py-2.5 px-3 font-medium text-stone-900">
                               {prog.name || 'Unnamed'}
+                            </td>
+                            <td className="py-2.5 px-3 whitespace-nowrap">
+                              {prog.registrationNumber ? (
+                                <span className="font-mono font-bold text-xs text-purple-950 bg-purple-50 px-2 py-0.5 rounded border border-purple-200">
+                                  {prog.registrationNumber}
+                                </span>
+                              ) : (
+                                <span className="text-stone-300 font-mono text-xs">—</span>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3 whitespace-nowrap">
+                              {prog.hornsDescription ? (
+                                <span className="text-[11px] font-semibold text-stone-700 bg-stone-100 px-2 py-0.5 rounded border border-stone-200">
+                                  {prog.hornsDescription}
+                                </span>
+                              ) : (
+                                <span className="text-stone-300 text-xs">—</span>
+                              )}
                             </td>
                             <td className="py-2.5 px-3 text-stone-600">
                               {prog.sex}
@@ -316,7 +781,7 @@ export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
                 <div className="p-8 border border-dashed border-stone-200 rounded-lg text-center">
                   <p className="text-xs text-stone-500">No progeny offspring registered for this animal yet.</p>
                   <button
-                    onClick={() => onRegisterProgeny(animal)}
+                    onClick={() => onRegisterProgeny(currentAnimal)}
                     className="mt-3 px-3 py-1.5 text-xs font-medium text-emerald-800 bg-emerald-50 rounded-md hover:bg-emerald-100 transition-colors"
                   >
                     Log First Offspring
@@ -392,40 +857,78 @@ export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
                     </div>
 
                     {/* Sire */}
-                    <div className="p-3 bg-white border border-stone-200 rounded-lg text-xs shadow-2xs">
-                      <div className="text-[10px] font-semibold text-emerald-800">Sire (Father)</div>
-                      <div className="font-mono font-bold text-stone-900 mt-0.5">
-                        {animal.sireTag ? (
-                          <button
-                            onClick={() => onSelectAnimalByTag(animal.sireTag!)}
-                            className="text-emerald-900 hover:underline"
-                          >
-                            {animal.sireTag} {animal.sireName ? `— ${animal.sireName}` : ''}
-                          </button>
-                        ) : (
-                          'Foundation Sire'
-                        )}
-                      </div>
-                      <div className="text-stone-500 text-[11px] mt-0.5">{animal.breed}</div>
-                    </div>
+                    {(() => {
+                      const matchedSire = animals.find(a => a.tagNumber.toUpperCase() === (currentAnimal.sireTag || '').toUpperCase());
+                      return (
+                        <div className="p-3 bg-white border border-stone-200 rounded-lg text-xs shadow-2xs">
+                          <div className="text-[10px] font-semibold text-emerald-800">Sire (Father)</div>
+                          <div className="font-mono font-bold text-stone-900 mt-0.5">
+                            {currentAnimal.sireTag ? (
+                              <button
+                                onClick={() => onSelectAnimalByTag(currentAnimal.sireTag!)}
+                                className="text-emerald-900 hover:underline"
+                              >
+                                {currentAnimal.sireTag} {currentAnimal.sireName ? `— ${currentAnimal.sireName}` : ''}
+                              </button>
+                            ) : (
+                              'Foundation Sire'
+                            )}
+                          </div>
+                          <div className="text-stone-500 text-[11px] mt-0.5">{currentAnimal.breed}</div>
+                          {(matchedSire?.registrationNumber || matchedSire?.hornsDescription) && (
+                            <div className="mt-1.5 flex flex-wrap gap-1 text-[10px]">
+                              {matchedSire.registrationNumber && (
+                                <span className="bg-purple-50 text-purple-900 border border-purple-200 px-1.5 py-0.5 rounded font-mono font-bold">
+                                  Reg: {matchedSire.registrationNumber}
+                                </span>
+                              )}
+                              {matchedSire.hornsDescription && (
+                                <span className="bg-stone-100 text-stone-700 border border-stone-200 px-1.5 py-0.5 rounded font-medium">
+                                  {matchedSire.hornsDescription}
+                                </span>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
 
                     {/* Dam */}
-                    <div className="p-3 bg-white border border-stone-200 rounded-lg text-xs shadow-2xs">
-                      <div className="text-[10px] font-semibold text-emerald-800">Dam (Mother)</div>
-                      <div className="font-mono font-bold text-stone-900 mt-0.5">
-                        {animal.damTag ? (
-                          <button
-                            onClick={() => onSelectAnimalByTag(animal.damTag!)}
-                            className="text-emerald-900 hover:underline"
-                          >
-                            {animal.damTag} {animal.damName ? `— ${animal.damName}` : ''}
-                          </button>
-                        ) : (
-                          'Foundation Dam'
-                        )}
-                      </div>
-                      <div className="text-stone-500 text-[11px] mt-0.5">{animal.breed}</div>
-                    </div>
+                    {(() => {
+                      const matchedDam = animals.find(a => a.tagNumber.toUpperCase() === (currentAnimal.damTag || '').toUpperCase());
+                      return (
+                        <div className="p-3 bg-white border border-stone-200 rounded-lg text-xs shadow-2xs">
+                          <div className="text-[10px] font-semibold text-emerald-800">Dam (Mother)</div>
+                          <div className="font-mono font-bold text-stone-900 mt-0.5">
+                            {currentAnimal.damTag ? (
+                              <button
+                                onClick={() => onSelectAnimalByTag(currentAnimal.damTag!)}
+                                className="text-emerald-900 hover:underline"
+                              >
+                                {currentAnimal.damTag} {currentAnimal.damName ? `— ${currentAnimal.damName}` : ''}
+                              </button>
+                            ) : (
+                              'Foundation Dam'
+                            )}
+                          </div>
+                          <div className="text-stone-500 text-[11px] mt-0.5">{currentAnimal.breed}</div>
+                          {(matchedDam?.registrationNumber || matchedDam?.hornsDescription) && (
+                            <div className="mt-1.5 flex flex-wrap gap-1 text-[10px]">
+                              {matchedDam.registrationNumber && (
+                                <span className="bg-purple-50 text-purple-900 border border-purple-200 px-1.5 py-0.5 rounded font-mono font-bold">
+                                  Reg: {matchedDam.registrationNumber}
+                                </span>
+                              )}
+                              {matchedDam.hornsDescription && (
+                                <span className="bg-stone-100 text-stone-700 border border-stone-200 px-1.5 py-0.5 rounded font-medium">
+                                  {matchedDam.hornsDescription}
+                                </span>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </div>
 
                   {/* Generation 1: Target Animal (Center Focus) */}
@@ -438,16 +941,30 @@ export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
                         Subject Node
                       </div>
                       <div className="text-lg font-bold font-mono mt-1">
-                        {animal.tagNumber}
+                        {currentAnimal.tagNumber}
                       </div>
                       <div className="text-sm font-medium text-emerald-100">
-                        {animal.name}
+                        {currentAnimal.name}
                       </div>
                       <div className="text-xs text-emerald-200 mt-1">
-                        {animal.breed} · {animal.sex}
+                        {currentAnimal.breed} · {currentAnimal.sex}
                       </div>
+                      {(currentAnimal.registrationNumber || currentAnimal.hornsDescription) && (
+                        <div className="mt-2 flex flex-wrap gap-1.5 text-[11px]">
+                          {currentAnimal.registrationNumber && (
+                            <span className="bg-emerald-950/80 text-amber-300 border border-emerald-700/80 px-2 py-0.5 rounded font-mono font-bold">
+                              Reg: {currentAnimal.registrationNumber}
+                            </span>
+                          )}
+                          {currentAnimal.hornsDescription && (
+                            <span className="bg-emerald-800/80 text-emerald-100 border border-emerald-700 px-2 py-0.5 rounded font-medium">
+                              {currentAnimal.hornsDescription}
+                            </span>
+                          )}
+                        </div>
+                      )}
                       <div className="mt-3 pt-2 border-t border-emerald-800/80 text-[11px] text-emerald-300 font-mono">
-                        Born: {animal.dateOfBirth}
+                        Born: {currentAnimal.dateOfBirth}
                       </div>
                     </div>
                   </div>
@@ -772,14 +1289,26 @@ export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
         {/* Modal Footer */}
         <div className="p-4 border-t border-stone-200 bg-stone-50/70 flex items-center justify-between text-xs">
           <div className="text-stone-500">
-            Registered ID: <span className="font-mono text-stone-700">{animal.id}</span>
+            Registered ID: <span className="font-mono text-stone-700">{currentAnimal.id}</span>
           </div>
-          <button
-            onClick={onClose}
-            className="px-4 py-2 text-xs font-medium text-stone-700 hover:text-stone-900 bg-white border border-stone-200 rounded-lg hover:bg-stone-50 transition-colors"
-          >
-            Close Dossier
-          </button>
+          <div className="flex items-center gap-2">
+            {onEditAnimal && (
+              <button
+                onClick={() => onEditAnimal(currentAnimal)}
+                className="px-3.5 py-1.5 text-xs font-semibold text-purple-950 bg-yellow-400 hover:bg-yellow-300 border border-yellow-500 rounded-lg transition-colors flex items-center gap-1.5 shadow-2xs"
+                title="Open full form editor for this animal"
+              >
+                <Edit3 className="w-3.5 h-3.5" />
+                <span>Edit Animal Dossier</span>
+              </button>
+            )}
+            <button
+              onClick={onClose}
+              className="px-4 py-1.5 text-xs font-medium text-stone-700 hover:text-stone-900 bg-white border border-stone-200 rounded-lg hover:bg-stone-50 transition-colors"
+            >
+              Close Dossier
+            </button>
+          </div>
         </div>
 
       </div>

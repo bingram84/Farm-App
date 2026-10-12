@@ -153,6 +153,7 @@ export const BreedingView: React.FC<BreedingViewProps> = ({
                 {breedingRecords.map(brd => {
                   const daysRemaining = calculateDaysRemaining(brd.expectedDueDate);
                   const matchedDam = animals.find(a => a.tagNumber === brd.damTag);
+                  const matchedSire = animals.find(a => a.tagNumber === brd.sireTag);
 
                   return (
                     <tr key={brd.id} className="hover:bg-stone-50 transition-colors">
@@ -165,6 +166,20 @@ export const BreedingView: React.FC<BreedingViewProps> = ({
                           {brd.damTag}
                         </button>
                         <div className="text-[11px] text-stone-500">{brd.damName}</div>
+                        {(matchedDam?.registrationNumber || matchedDam?.hornsDescription) && (
+                          <div className="flex flex-wrap items-center gap-1 mt-1 text-[10px]">
+                            {matchedDam.registrationNumber && (
+                              <span className="font-mono font-bold text-purple-900 bg-purple-50 px-1.5 py-0.5 rounded border border-purple-200">
+                                Reg: {matchedDam.registrationNumber}
+                              </span>
+                            )}
+                            {matchedDam.hornsDescription && (
+                              <span className="text-stone-600 bg-stone-100 px-1.5 py-0.5 rounded border border-stone-200 font-medium">
+                                {matchedDam.hornsDescription}
+                              </span>
+                            )}
+                          </div>
+                        )}
                       </td>
 
                       <td className="py-3 px-4 whitespace-nowrap">
@@ -175,6 +190,20 @@ export const BreedingView: React.FC<BreedingViewProps> = ({
                           {brd.sireTag}
                         </button>
                         <div className="text-[11px] text-stone-500">{brd.sireName}</div>
+                        {(matchedSire?.registrationNumber || matchedSire?.hornsDescription) && (
+                          <div className="flex flex-wrap items-center gap-1 mt-1 text-[10px]">
+                            {matchedSire.registrationNumber && (
+                              <span className="font-mono font-bold text-purple-900 bg-purple-50 px-1.5 py-0.5 rounded border border-purple-200">
+                                Reg: {matchedSire.registrationNumber}
+                              </span>
+                            )}
+                            {matchedSire.hornsDescription && (
+                              <span className="text-stone-600 bg-stone-100 px-1.5 py-0.5 rounded border border-stone-200 font-medium">
+                                {matchedSire.hornsDescription}
+                              </span>
+                            )}
+                          </div>
+                        )}
                       </td>
 
                       <td className="py-3 px-4 font-medium text-stone-700">

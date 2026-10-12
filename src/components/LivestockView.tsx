@@ -17,7 +17,9 @@ import {
   Scissors,
   Mic,
   Tag,
-  X
+  X,
+  FileText,
+  Clock
 } from 'lucide-react';
 import { VoiceDictationButton } from './VoiceDictationButton';
 
@@ -38,14 +40,15 @@ export const LivestockView: React.FC<LivestockViewProps> = ({
   onAddMedicalForAnimal,
   onLogWoolForAnimal
 }) => {
-  const { animals, deleteAnimal, getProgenyForAnimal, exportLivestockCSV } = useFarm();
+  const { animals, fieldNotes, deleteAnimal, getProgenyForAnimal, exportLivestockCSV } = useFarm();
+  const pendingNotesCount = fieldNotes ? fieldNotes.filter(n => n.status === 'Pending').length : 0;
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedSpecies, setSelectedSpecies] = useState<string>('All');
   const [selectedSex, setSelectedSex] = useState<string>('All');
   const [selectedBreed, setSelectedBreed] = useState<string>('All');
   const [selectedStatus, setSelectedStatus] = useState<string>('All');
-  const [sortBy, setSortBy] = useState<'tag' | 'name' | 'breed' | 'age' | 'progeny' | 'weight'>('tag');
+  const [sortBy, setSortBy] = useState<'tag' | 'name' | 'registration' | 'horns' | 'breed' | 'age' | 'progeny' | 'weight'>('tag');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
 
   const searchRef = useRef<HTMLInputElement>(null);
@@ -103,7 +106,9 @@ export const LivestockView: React.FC<LivestockViewProps> = ({
         (animal.pasture && animal.pasture.toLowerCase().includes(q)) ||
         (animal.rfid && animal.rfid.toLowerCase().includes(q)) ||
         (animal.damTag && animal.damTag.toLowerCase().includes(q)) ||
-        (animal.sireTag && animal.sireTag.toLowerCase().includes(q));
+        (animal.sireTag && animal.sireTag.toLowerCase().includes(q)) ||
+        (animal.registrationNumber && animal.registrationNumber.toLowerCase().includes(q)) ||
+        (animal.hornsDescription && animal.hornsDescription.toLowerCase().includes(q));
 
       if (!matchSearch) return false;
 
@@ -134,6 +139,10 @@ export const LivestockView: React.FC<LivestockViewProps> = ({
         comparison = a.tagNumber.localeCompare(b.tagNumber);
       } else if (sortBy === 'name') {
         comparison = a.name.localeCompare(b.name);
+      } else if (sortBy === 'registration') {
+        comparison = (a.registrationNumber || '').localeCompare(b.registrationNumber || '');
+      } else if (sortBy === 'horns') {
+        comparison = (a.hornsDescription || '').localeCompare(b.hornsDescription || '');
       } else if (sortBy === 'breed') {
         comparison = a.breed.localeCompare(b.breed);
       } else if (sortBy === 'age') {
@@ -308,6 +317,8 @@ export const LivestockView: React.FC<LivestockViewProps> = ({
             >
               <option value="tag">Ear Tag #</option>
               <option value="name">Name</option>
+              <option value="registration">Registration #</option>
+              <option value="horns">Horn Status</option>
               <option value="breed">Breed</option>
               <option value="age">Age</option>
               <option value="weight">Weight</option>
@@ -385,6 +396,21 @@ export const LivestockView: React.FC<LivestockViewProps> = ({
                     <div>Progeny: <span className="text-purple-800 font-bold font-mono">{progeny.length} offspring</span></div>
                   </div>
 
+                  {(animal.registrationNumber || animal.hornsDescription) && (
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px]">
+                      {animal.registrationNumber && (
+                        <span className="bg-purple-50 text-purple-950 border border-purple-200 px-2 py-0.5 rounded font-mono font-bold">
+                          Reg: {animal.registrationNumber}
+                        </span>
+                      )}
+                      {animal.hornsDescription && (
+                        <span className="bg-stone-100 text-stone-700 border border-stone-200 px-2 py-0.5 rounded font-medium">
+                          Horns: {animal.hornsDescription}
+                        </span>
+                      )}
+                    </div>
+                  )}
+
                   {/* Mobile Quick Action Buttons (Min 44px touch targets) */}
                   <div className="mt-3 pt-2.5 border-t border-stone-100 flex items-center justify-between gap-1.5" onClick={(e) => e.stopPropagation()}>
                     <button
@@ -436,6 +462,8 @@ export const LivestockView: React.FC<LivestockViewProps> = ({
                 <tr className="bg-stone-50 text-stone-600 border-b border-stone-200">
                   <th className="py-3 px-4 font-semibold">Ear Tag #</th>
                   <th className="py-3 px-4 font-semibold">Animal Name</th>
+                  <th className="py-3 px-4 font-semibold">Registration #</th>
+                  <th className="py-3 px-4 font-semibold">Horn Status</th>
                   <th className="py-3 px-4 font-semibold">Breed & Species</th>
                   <th className="py-3 px-4 font-semibold">Sex · Age</th>
                   <th className="py-3 px-4 font-semibold">Pedigree (Sire / Dam)</th>
@@ -472,9 +500,37 @@ export const LivestockView: React.FC<LivestockViewProps> = ({
                       <td className="py-3 px-4">
                         <div className="font-semibold text-stone-900">{animal.name || 'Unnamed'}</div>
                         {animal.registeredAssociation && (
-                          <div className="text-[10px] text-stone-400 truncate max-w-[150px]">
+                          <div className="text-[10px] text-stone-400 font-sans truncate max-w-[140px]">
                             {animal.registeredAssociation}
                           </div>
+                        )}
+                      </td>
+
+                      {/* Registration # */}
+                      <td className="py-3 px-4 whitespace-nowrap">
+                        {animal.registrationNumber ? (
+                          <span className="font-mono font-bold text-xs text-purple-950 bg-purple-50 px-2.5 py-1 rounded-md border border-purple-200">
+                            {animal.registrationNumber}
+                          </span>
+                        ) : (
+                          <span className="text-stone-300 font-mono text-xs">—</span>
+                        )}
+                      </td>
+
+                      {/* Horn Status */}
+                      <td className="py-3 px-4 whitespace-nowrap">
+                        {animal.hornsDescription ? (
+                          <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold border ${
+                            animal.hornsDescription.toLowerCase().includes('polled')
+                              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                              : animal.hornsDescription.toLowerCase().includes('horn')
+                              ? 'bg-amber-50 text-amber-900 border-amber-200'
+                              : 'bg-stone-100 text-stone-700 border-stone-200'
+                          }`}>
+                            {animal.hornsDescription}
+                          </span>
+                        ) : (
+                          <span className="text-stone-300 text-xs">—</span>
                         )}
                       </td>
 

@@ -12,7 +12,8 @@ import {
   AnimalHarvest,
   Pasture,
   LivestockGroup,
-  GrazingRotation
+  GrazingRotation,
+  FieldNote
 } from '../types/farm';
 import { 
   INITIAL_ANIMALS, 
@@ -23,7 +24,8 @@ import {
   INITIAL_ANIMAL_HARVESTS,
   INITIAL_PASTURES,
   INITIAL_LIVESTOCK_GROUPS,
-  INITIAL_GRAZING_ROTATIONS
+  INITIAL_GRAZING_ROTATIONS,
+  INITIAL_FIELD_NOTES
 } from '../data/seedData';
 
 interface PedigreeNode {
@@ -45,7 +47,14 @@ interface FarmContextType {
   pastures: Pasture[];
   livestockGroups: LivestockGroup[];
   grazingRotations: GrazingRotation[];
+  fieldNotes: FieldNote[];
   
+  // Field Notes CRUD
+  addFieldNote: (note: Omit<FieldNote, 'id' | 'createdAt' | 'status'>) => FieldNote;
+  updateFieldNote: (id: string, updates: Partial<FieldNote>) => void;
+  deleteFieldNote: (id: string) => void;
+  markNoteMigrated: (noteId: string, animalId: string, animalTag: string) => void;
+
   // Animal CRUD
   addAnimal: (animal: Omit<Animal, 'id' | 'createdAt' | 'updatedAt'>) => Animal;
   updateAnimal: (id: string, updates: Partial<Animal>) => void;
@@ -114,10 +123,19 @@ const STORAGE_KEYS = {
   FIELDS: 'agricore_fields_v1',
   PASTURES: 'agricore_pastures_v1',
   LIVESTOCK_GROUPS: 'agricore_groups_v1',
-  GRAZING: 'agricore_grazing_v1'
+  GRAZING: 'agricore_grazing_v1',
+  FIELD_NOTES: 'agricore_field_notes_v1'
 };
 
 export const FarmProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
+  const [fieldNotes, setFieldNotes] = useState<FieldNote[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEYS.FIELD_NOTES);
+      return saved ? JSON.parse(saved) : INITIAL_FIELD_NOTES;
+    } catch {
+      return INITIAL_FIELD_NOTES;
+    }
+  });
   const [animals, setAnimals] = useState<Animal[]>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEYS.ANIMALS);
@@ -249,17 +267,90 @@ export const FarmProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       }
     );
 
+    const unsubNotes = onSnapshot(
+      collection(db, 'fieldNotes'),
+      (snapshot) => {
+        if (!snapshot.empty) {
+          const remoteNotes: FieldNote[] = [];
+          snapshot.forEach((docSnap) => {
+            remoteNotes.push({ id: docSnap.id, ...docSnap.data() } as FieldNote);
+          });
+          setFieldNotes(remoteNotes);
+        }
+      },
+      (error) => {
+        console.warn('Firestore field notes sync status:', error.message);
+      }
+    );
+
     return () => {
       unsubAnimals();
       unsubMedical();
       unsubHarvest();
+      unsubNotes();
     };
   }, []);
 
   // Sync to localStorage
   useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.FIELD_NOTES, JSON.stringify(fieldNotes));
+  }, [fieldNotes]);
+
+  useEffect(() => {
     localStorage.setItem(STORAGE_KEYS.ANIMALS, JSON.stringify(animals));
   }, [animals]);
+
+  // Field Notes CRUD
+  const addFieldNote = (data: Omit<FieldNote, 'id' | 'createdAt' | 'status'>): FieldNote => {
+    const now = new Date().toISOString();
+    const newNote: FieldNote = {
+      ...data,
+      id: `fn-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+      status: 'Pending',
+      createdAt: now,
+    };
+    setFieldNotes(prev => [newNote, ...prev]);
+
+    // Async write to Firestore if authenticated
+    if (auth.currentUser) {
+      setDoc(doc(db, 'fieldNotes', newNote.id), {
+        ...newNote,
+        ownerId: auth.currentUser.uid,
+      }).catch(err => handleFirestoreError(err, OperationType.WRITE, 'fieldNotes'));
+    }
+
+    return newNote;
+  };
+
+  const updateFieldNote = (id: string, updates: Partial<FieldNote>) => {
+    const now = new Date().toISOString();
+    setFieldNotes(prev => prev.map(n => n.id === id ? { ...n, ...updates, updatedAt: now } : n));
+
+    if (auth.currentUser) {
+      setDoc(doc(db, 'fieldNotes', id), {
+        ...updates,
+        updatedAt: now,
+        ownerId: auth.currentUser.uid,
+      }, { merge: true }).catch(err => handleFirestoreError(err, OperationType.UPDATE, 'fieldNotes'));
+    }
+  };
+
+  const deleteFieldNote = (id: string) => {
+    setFieldNotes(prev => prev.filter(n => n.id !== id));
+
+    if (auth.currentUser) {
+      deleteDoc(doc(db, 'fieldNotes', id))
+        .catch(err => handleFirestoreError(err, OperationType.DELETE, 'fieldNotes'));
+    }
+  };
+
+  const markNoteMigrated = (noteId: string, animalId: string, animalTag: string) => {
+    updateFieldNote(noteId, {
+      status: 'Migrated',
+      migratedAnimalId: animalId,
+      migratedAnimalTag: animalTag,
+    });
+  };
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEYS.MEDICAL, JSON.stringify(medicalRecords));
@@ -736,12 +827,14 @@ export const FarmProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   };
 
   const exportLivestockCSV = (): string => {
-    const headers = ['Tag Number', 'Name', 'Breed', 'Species', 'Sex', 'DOB', 'Status', 'Pasture', 'Current Weight (lbs)', 'Sire Tag', 'Dam Tag', 'Progeny Count'];
+    const headers = ['Tag Number', 'Name', 'Registration #', 'Horn Status', 'Breed', 'Species', 'Sex', 'DOB', 'Status', 'Pasture', 'Current Weight (lbs)', 'Sire Tag', 'Dam Tag', 'Progeny Count'];
     const rows = animals.map(a => {
       const progeny = getProgenyForAnimal(a.tagNumber);
       return [
         `"${a.tagNumber}"`,
         `"${a.name || ''}"`,
+        `"${a.registrationNumber || ''}"`,
+        `"${a.hornsDescription || ''}"`,
         `"${a.breed}"`,
         `"${a.species}"`,
         `"${a.sex}"`,
@@ -899,6 +992,11 @@ export const FarmProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       pastures,
       livestockGroups,
       grazingRotations,
+      fieldNotes,
+      addFieldNote,
+      updateFieldNote,
+      deleteFieldNote,
+      markNoteMigrated,
       addAnimal,
       updateAnimal,
       deleteAnimal,

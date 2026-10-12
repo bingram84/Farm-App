@@ -1,3 +1,24 @@
+export interface FieldNote {
+  id: string;
+  motherTag: string; // MANDATORY: Mother / Dam tag number
+  description: string; // MANDATORY: Field observation / birth notes / markings
+  birthDate?: string; // YYYY-MM-DD
+  fatherTag?: string; // Sire tag number
+  breed?: string; // Breed
+  sex?: Sex; // Gender
+  species?: Species; // Species (Cattle, Sheep, Goat, etc.)
+  suggestedTag?: string; // Ear tag if assigned in field
+  registrationNumber?: string; // Optional registration number
+  hornsDescription?: string; // Optional horn description
+  status: 'Pending' | 'Migrated';
+  migratedAnimalId?: string;
+  migratedAnimalTag?: string;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export type ActiveTab = 'dashboard' | 'livestock' | 'grazing' | 'harvest' | 'medical' | 'breeding' | 'field-notes';
+
 export type Species = 'Cattle' | 'Sheep' | 'Goat' | 'Swine' | 'Equine';
 
 export type Sex = 'Female' | 'Male' | 'Wether' | 'Steer' | 'Barrow';
@@ -70,7 +91,9 @@ export interface Animal {
 
   colorMarkings?: string;
   notes?: string;
-  registeredAssociation?: string; // e.g. "American Angus Association #209381"
+  registeredAssociation?: string; // e.g. "American Angus Association"
+  registrationNumber?: string; // Alphanumeric or numeric, not required (e.g. "AAA-198204", "893021")
+  hornsDescription?: string; // e.g. "Polled (Hornless)", "Horned", "Dehorned", "Scurs", "Tipped"
   weights?: WeightRecord[];
   createdAt: string;
   updatedAt: string;

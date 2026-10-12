@@ -7,7 +7,8 @@ import {
   AnimalHarvest,
   Pasture,
   LivestockGroup,
-  GrazingRotation
+  GrazingRotation,
+  FieldNote
 } from '../types/farm';
 
 export const INITIAL_FIELDS: FieldPlot[] = [
@@ -64,7 +65,9 @@ export const INITIAL_ANIMALS: Animal[] = [
     currentWeightLbs: 2180,
     birthWeightLbs: 82,
     weaningWeightLbs: 640,
-    registeredAssociation: 'American Angus Assoc #2019401',
+    registeredAssociation: 'American Angus Association',
+    registrationNumber: 'AAA-2019401',
+    hornsDescription: 'Polled',
     colorMarkings: 'Solid black, deep chest',
     notes: 'Senior herd sire. Exceptional muscling and calm disposition. High calving ease score.',
     maternalGrandSire: 'SAV Resource 1441',
@@ -93,7 +96,9 @@ export const INITIAL_ANIMALS: Animal[] = [
     currentWeightLbs: 1420,
     birthWeightLbs: 76,
     weaningWeightLbs: 580,
-    registeredAssociation: 'American Angus Assoc #2019204',
+    registeredAssociation: 'American Angus Association',
+    registrationNumber: 'AAA-2019204',
+    hornsDescription: 'Polled',
     colorMarkings: 'Solid black, white switch',
     notes: 'Foundation dam. Outstanding maternal milk index. Consistent easy calver.',
     maternalGrandSire: 'Connealy Consensus 7229',
@@ -1115,4 +1120,38 @@ export const INITIAL_GRAZING_ROTATIONS: GrazingRotation[] = [
     createdAt: new Date().toISOString()
   }
 ];
+
+export const INITIAL_FIELD_NOTES: FieldNote[] = [
+  {
+    id: 'fn-001',
+    motherTag: 'ANG-202',
+    description: 'Bull calf born near east creek. Vigorous nursing, white star mark on forehead, clean birth.',
+    birthDate: getRelativeDateStr(-2),
+    fatherTag: 'ANG-101',
+    breed: 'Black Angus',
+    sex: 'Male',
+    species: 'Cattle',
+    suggestedTag: 'ANG-501',
+    registrationNumber: 'AAA-2025-01',
+    hornsDescription: 'Polled',
+    status: 'Pending',
+    createdAt: new Date().toISOString()
+  },
+  {
+    id: 'fn-002',
+    motherTag: 'DOR-301',
+    description: 'Twin ewe lambs born in Barn Pen 2. Mother nursing both well, good birth weight.',
+    birthDate: getRelativeDateStr(-1),
+    fatherTag: 'DOR-RAM-1',
+    breed: 'Dorper',
+    sex: 'Female',
+    species: 'Sheep',
+    suggestedTag: 'DOR-305',
+    registrationNumber: '89104',
+    hornsDescription: 'Polled',
+    status: 'Pending',
+    createdAt: new Date().toISOString()
+  }
+];
+
 

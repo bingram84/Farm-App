@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useFarm } from '../context/FarmContext';
-import { Animal, Species, Sex, AnimalStatus } from '../types/farm';
-import { X, Beef, Mic, Sparkles, Check } from 'lucide-react';
+import { Animal, Species, Sex, AnimalStatus, FieldNote } from '../types/farm';
+import { X, Beef, Mic, Sparkles, Check, ArrowRightCircle } from 'lucide-react';
 import { VoiceDictationButton } from './VoiceDictationButton';
 import { isSpeechRecognitionSupported, playAudioFeedback } from '../utils/speechRecognition';
 import { parseVoiceCommand } from '../utils/voiceParser';
@@ -12,6 +12,8 @@ interface AnimalFormModalProps {
   editAnimal?: Animal | null;
   initialParent?: Animal | null;
   initialVoiceData?: Partial<Animal> | null;
+  initialFieldNote?: FieldNote | null;
+  onMigrateSuccess?: (noteId: string, animalId: string, animalTag: string) => void;
 }
 
 export const AnimalFormModal: React.FC<AnimalFormModalProps> = ({
@@ -19,7 +21,9 @@ export const AnimalFormModal: React.FC<AnimalFormModalProps> = ({
   onClose,
   editAnimal,
   initialParent,
-  initialVoiceData
+  initialVoiceData,
+  initialFieldNote,
+  onMigrateSuccess
 }) => {
   const { animals, addAnimal, updateAnimal } = useFarm();
 
@@ -49,6 +53,8 @@ export const AnimalFormModal: React.FC<AnimalFormModalProps> = ({
 
   const [colorMarkings, setColorMarkings] = useState('');
   const [registeredAssociation, setRegisteredAssociation] = useState('');
+  const [registrationNumber, setRegistrationNumber] = useState('');
+  const [hornsDescription, setHornsDescription] = useState('');
   const [notes, setNotes] = useState('');
 
   // Quick Voice Assistant within Modal
@@ -144,6 +150,8 @@ export const AnimalFormModal: React.FC<AnimalFormModalProps> = ({
       setMaternalGrandDam(editAnimal.maternalGrandDam || '');
       setColorMarkings(editAnimal.colorMarkings || '');
       setRegisteredAssociation(editAnimal.registeredAssociation || '');
+      setRegistrationNumber(editAnimal.registrationNumber || '');
+      setHornsDescription(editAnimal.hornsDescription || '');
       setNotes(editAnimal.notes || '');
     } else if (initialParent) {
       // Offspring registration from initial parent
@@ -158,6 +166,8 @@ export const AnimalFormModal: React.FC<AnimalFormModalProps> = ({
       setCurrentWeightLbs('');
       setBirthWeightLbs('');
       setWeaningWeightLbs('');
+      setRegistrationNumber('');
+      setHornsDescription('');
       
       if (initialParent.sex === 'Female') {
         setDamTag(initialParent.tagNumber);
@@ -195,6 +205,8 @@ export const AnimalFormModal: React.FC<AnimalFormModalProps> = ({
       setMaternalGrandDam('');
       setColorMarkings('');
       setRegisteredAssociation('');
+      setRegistrationNumber('');
+      setHornsDescription('');
       setNotes('');
 
       if (initialVoiceData) {
@@ -205,10 +217,23 @@ export const AnimalFormModal: React.FC<AnimalFormModalProps> = ({
         if (initialVoiceData.sex) setSex(initialVoiceData.sex);
         if (initialVoiceData.currentWeightLbs) setCurrentWeightLbs(String(initialVoiceData.currentWeightLbs));
         if (initialVoiceData.pasture) setPasture(initialVoiceData.pasture);
+        if (initialVoiceData.registrationNumber) setRegistrationNumber(initialVoiceData.registrationNumber);
+        if (initialVoiceData.hornsDescription) setHornsDescription(initialVoiceData.hornsDescription);
         if (initialVoiceData.notes) setNotes(initialVoiceData.notes);
+      } else if (initialFieldNote) {
+        setTagNumber(initialFieldNote.suggestedTag || '');
+        setDamTag(initialFieldNote.motherTag || '');
+        setSireTag(initialFieldNote.fatherTag || '');
+        setDateOfBirth(initialFieldNote.birthDate || new Date().toISOString().split('T')[0]);
+        if (initialFieldNote.breed) setBreed(initialFieldNote.breed);
+        if (initialFieldNote.sex) setSex(initialFieldNote.sex);
+        if (initialFieldNote.species) setSpecies(initialFieldNote.species);
+        if (initialFieldNote.registrationNumber) setRegistrationNumber(initialFieldNote.registrationNumber);
+        if (initialFieldNote.hornsDescription) setHornsDescription(initialFieldNote.hornsDescription);
+        setNotes(initialFieldNote.description || '');
       }
     }
-  }, [editAnimal, initialParent, initialVoiceData, isOpen]);
+  }, [editAnimal, initialParent, initialVoiceData, initialFieldNote, isOpen]);
 
   if (!isOpen) return null;
 
@@ -249,20 +274,25 @@ export const AnimalFormModal: React.FC<AnimalFormModalProps> = ({
       maternalGrandDam: maternalGrandDam.trim() || undefined,
       colorMarkings: colorMarkings.trim() || undefined,
       registeredAssociation: registeredAssociation.trim() || undefined,
+      registrationNumber: registrationNumber.trim() || undefined,
+      hornsDescription: hornsDescription.trim() || undefined,
       notes: notes.trim() || undefined
     };
 
     if (editAnimal) {
       updateAnimal(editAnimal.id, animalPayload);
     } else {
-      addAnimal(animalPayload);
+      const createdAnimal = addAnimal(animalPayload);
+      if (initialFieldNote && onMigrateSuccess) {
+        onMigrateSuccess(initialFieldNote.id, createdAnimal.id, createdAnimal.tagNumber);
+      }
     }
 
     onClose();
   };
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-stone-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-5">
+    <div className="fixed inset-0 z-[60] overflow-y-auto bg-stone-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-5">
       <div className="relative bg-white rounded-t-2xl sm:rounded-xl shadow-2xl border border-stone-200 w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden animate-in slide-in-from-bottom-6 sm:slide-in-from-bottom-2 duration-200">
         
         {/* Header */}
@@ -678,14 +708,61 @@ export const AnimalFormModal: React.FC<AnimalFormModalProps> = ({
               </div>
 
               <div>
-                <label className="block text-stone-700 font-medium mb-1">Breed Registry / Association #</label>
+                <label className="block text-stone-700 font-medium mb-1">Breed Registry / Association Name</label>
                 <input
                   type="text"
-                  placeholder="e.g. American Angus Assoc #2019401"
+                  placeholder="e.g. American Angus Association"
                   value={registeredAssociation}
                   onChange={(e) => setRegisteredAssociation(e.target.value)}
                   className="w-full px-3 py-2 bg-stone-50 border border-stone-200 rounded-md text-stone-900 focus:outline-none focus:ring-1 focus:ring-emerald-800 focus:bg-white"
                 />
+              </div>
+            </div>
+
+            {/* Registration Number & Horns Description */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-3">
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-stone-700 font-medium">Registration Number (Optional)</label>
+                  <span className="text-[10px] text-stone-400">Alpha-numeric or numeric</span>
+                </div>
+                <input
+                  type="text"
+                  placeholder="e.g. AAA-2019401 or 982310"
+                  value={registrationNumber}
+                  onChange={(e) => setRegistrationNumber(e.target.value)}
+                  className="w-full px-3 py-2 bg-stone-50 border border-stone-200 rounded-md font-mono text-stone-900 focus:outline-none focus:ring-1 focus:ring-emerald-800 focus:bg-white"
+                />
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-stone-700 font-medium">Horns Description (Optional)</label>
+                  <span className="text-[10px] text-stone-400">Horn status or notes</span>
+                </div>
+                <input
+                  type="text"
+                  placeholder="e.g. Polled, Horned, Dehorned, Scurs..."
+                  value={hornsDescription}
+                  onChange={(e) => setHornsDescription(e.target.value)}
+                  className="w-full px-3 py-2 bg-stone-50 border border-stone-200 rounded-md text-stone-900 focus:outline-none focus:ring-1 focus:ring-emerald-800 focus:bg-white"
+                />
+                <div className="flex flex-wrap gap-1.5 mt-1.5">
+                  {['Polled', 'Horned', 'Dehorned', 'Scurs', 'Tipped', 'Disbudded'].map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => setHornsDescription(preset)}
+                      className={`px-2 py-0.5 text-[10px] font-medium rounded-md border transition-colors ${
+                        hornsDescription === preset
+                          ? 'bg-purple-900 text-yellow-300 border-purple-950 font-bold'
+                          : 'bg-stone-100 text-stone-600 border-stone-200 hover:bg-stone-200'
+                      }`}
+                    >
+                      {preset}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
 

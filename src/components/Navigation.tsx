@@ -20,7 +20,8 @@ import {
   Calendar
 } from 'lucide-react';
 
-export type ActiveTab = 'dashboard' | 'livestock' | 'grazing' | 'harvest' | 'medical' | 'breeding';
+import { ActiveTab } from '../types/farm';
+export type { ActiveTab };
 
 interface NavigationProps {
   activeTab: ActiveTab;
@@ -157,6 +158,17 @@ export const Navigation: React.FC<NavigationProps> = ({
             >
               <CalendarClock className="w-4 h-4" />
               Breeding & Gestation
+            </button>
+            <button
+              onClick={() => setActiveTab('field-notes')}
+              className={`flex items-center gap-2 py-2 text-sm font-medium transition-colors whitespace-nowrap shrink-0 ${
+                activeTab === 'field-notes'
+                  ? 'text-purple-950 font-bold border-b-2 border-yellow-400 -mb-px'
+                  : 'text-stone-600 hover:text-stone-900'
+              }`}
+            >
+              <FileText className="w-4 h-4" />
+              Field Notes
             </button>
           </nav>
 
@@ -349,6 +361,14 @@ export const Navigation: React.FC<NavigationProps> = ({
             }`}
           >
             Breeding
+          </button>
+          <button
+            onClick={() => setActiveTab('field-notes')}
+            className={`px-3 py-1.5 rounded-md font-semibold whitespace-nowrap ${
+              activeTab === 'field-notes' ? 'bg-purple-900 text-yellow-300' : 'text-stone-600 hover:bg-stone-100'
+            }`}
+          >
+            Field Notes
           </button>
         </div>
       </div>

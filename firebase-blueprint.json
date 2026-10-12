@@ -18,11 +18,37 @@
         "damTag": { "type": "string", "maxLength": 64 },
         "sireTag": { "type": "string", "maxLength": 64 },
         "notes": { "type": "string", "maxLength": 1000 },
+        "registrationNumber": { "type": "string", "maxLength": 128 },
+        "hornsDescription": { "type": "string", "maxLength": 256 },
         "createdAt": { "type": "string" },
         "updatedAt": { "type": "string" },
         "ownerId": { "type": "string" }
       },
       "required": ["id", "tagNumber", "species", "breed", "sex", "status", "ownerId"]
+    },
+    "FieldNote": {
+      "title": "FieldNote",
+      "description": "Field birth and intake notes that can be converted into an animal record",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "motherTag": { "type": "string", "maxLength": 64 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "birthDate": { "type": "string" },
+        "fatherTag": { "type": "string", "maxLength": 64 },
+        "breed": { "type": "string", "maxLength": 128 },
+        "sex": { "type": "string", "maxLength": 32 },
+        "species": { "type": "string", "maxLength": 32 },
+        "suggestedTag": { "type": "string", "maxLength": 64 },
+        "registrationNumber": { "type": "string", "maxLength": 128 },
+        "hornsDescription": { "type": "string", "maxLength": 256 },
+        "status": { "type": "string", "enum": ["Pending", "Migrated"] },
+        "migratedAnimalId": { "type": "string" },
+        "migratedAnimalTag": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "ownerId": { "type": "string" }
+      },
+      "required": ["id", "motherTag", "description", "status", "ownerId"]
     },
     "HarvestYield": {
       "title": "HarvestYield",
@@ -118,6 +144,10 @@
     "/animals/{animalId}": {
       "schema": "Animal",
       "description": "Livestock animals"
+    },
+    "/fieldNotes/{noteId}": {
+      "schema": "FieldNote",
+      "description": "Field birth and intake notes"
     },
     "/harvests/{harvestId}": {
       "schema": "HarvestYield",
