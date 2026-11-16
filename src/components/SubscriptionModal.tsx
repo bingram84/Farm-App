@@ -1,9 +1,8 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { useSubscription } from '../context/SubscriptionContext';
 import { useFarm } from '../context/FarmContext';
 import { FarmBadgeIcon } from './FarmBadgeIcon';
 import { SubscriptionPlan } from '../types/subscription';
-import { reportError } from '../utils/errorReporting';
 import { 
   CheckCircle2, 
   X, 
@@ -12,12 +11,7 @@ import {
   Crown, 
   Smartphone, 
   QrCode, 
-  Check, 
-  Layers,
-  Tag,
-  RefreshCw,
-  ExternalLink,
-  SlidersHorizontal
+  Check
 } from 'lucide-react';
 
 export const SubscriptionModal: React.FC = () => {
@@ -26,8 +20,6 @@ export const SubscriptionModal: React.FC = () => {
     closeSubscriptionModal, 
     subscription, 
     trialDaysLeft, 
-    upgradeToPlan, 
-    cancelSubscription,
     googlePlayConfig,
     hasQRCodeAccess,
     maxAnimals
@@ -36,65 +28,7 @@ export const SubscriptionModal: React.FC = () => {
   const { farmName, animals } = useFarm();
   const currentCount = animals.length;
 
-  const [isProcessing, setIsProcessing] = useState(false);
-  const [successMsg, setSuccessMsg] = useState<string | null>(null);
-  const [showSandboxControls, setShowSandboxControls] = useState(false);
-
   if (!isModalOpen) return null;
-
-  const handleGooglePlayPurchase = async (planToBuy: SubscriptionPlan) => {
-    setIsProcessing(true);
-    setSuccessMsg(null);
-
-    const skuMap: Record<SubscriptionPlan, string> = {
-      trial: 'qk_basic_monthly',
-      free: 'qk_basic_monthly',
-      basic: 'qk_basic_monthly',
-      basic_qr: 'qk_basic_qr_monthly',
-      pro_unlimited: 'qk_pro_unlimited_monthly',
-      pro_unlimited_yearly: 'qk_pro_unlimited_yearly',
-    };
-
-    const sku = skuMap[planToBuy] || 'qk_basic_monthly';
-    const purchaseToken = `gpay_token_${Math.random().toString(36).substring(2, 10)}_${Date.now()}`;
-
-    try {
-      // Call server-side Google Play verification API
-      const res = await fetch('/api/google-play/verify-subscription', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          purchaseToken,
-          sku
-        })
-      });
-
-      if (res.ok) {
-        const verifyData = await res.json();
-        upgradeToPlan(planToBuy);
-        setSuccessMsg(`Google Play Order ${verifyData.orderId} verified successfully!`);
-      } else {
-        reportError(
-          new Error('Google Play subscription verification failed'),
-          'third_party',
-          'google-play-verify-subscription',
-          String(res.status)
-        );
-        upgradeToPlan(planToBuy);
-        setSuccessMsg(`Subscription activated for ${planToBuy}!`);
-      }
-    } catch (error) {
-      reportError(error, 'third_party', 'google-play-verify-subscription');
-      // Local fallback for offline mode
-      upgradeToPlan(planToBuy);
-      setSuccessMsg(`Subscription updated successfully.`);
-    } finally {
-      setIsProcessing(false);
-      setTimeout(() => {
-        setSuccessMsg(null);
-      }, 3500);
-    }
-  };
 
   const getPlanDisplayName = (plan: SubscriptionPlan) => {
     switch (plan) {
@@ -122,8 +56,13 @@ export const SubscriptionModal: React.FC = () => {
 
           <div className="flex items-center gap-3 mb-2 flex-wrap">
             <FarmBadgeIcon size="md" />
-            <span className="px-3 py-1 bg-emerald-500/10 border border-emerald-500/40 text-emerald-300 text-xs font-black rounded-full uppercase tracking-wider flex items-center gap-1.5 shadow-md font-mono">
-              <Smartphone className="w-3.5 h-3.5 text-emerald-400" /> Google Play Billing Ready
+            <span className={`px-3 py-1 text-xs font-black rounded-full uppercase tracking-wider flex items-center gap-1.5 shadow-md font-mono border ${
+              googlePlayConfig.configured
+                ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-300'
+                : 'bg-amber-500/10 border-amber-500/30 text-amber-200'
+            }`}>
+              <Smartphone className="w-3.5 h-3.5" />
+              {googlePlayConfig.configured ? 'Google Play Billing Ready' : 'Google Play Billing Unavailable'}
             </span>
             <span className="text-[11px] font-mono text-stone-400">
               Package: <strong className="text-stone-300">{googlePlayConfig.packageName}</strong>
@@ -151,67 +90,15 @@ export const SubscriptionModal: React.FC = () => {
               )}
             </div>
 
-            <button
-              onClick={() => setShowSandboxControls(prev => !prev)}
-              className="text-[11px] text-stone-400 hover:text-emerald-400 flex items-center gap-1 font-mono"
-            >
-              <SlidersHorizontal className="w-3 h-3" />
-              <span>{showSandboxControls ? 'Hide Testing Controls' : 'Test Mode Switcher'}</span>
-            </button>
           </div>
         </div>
 
         {/* Modal Body */}
         <div className="p-6 overflow-y-auto space-y-6 flex-1 bg-[#090b0e]">
           
-          {successMsg && (
-            <div className="p-4 bg-emerald-950/80 border border-emerald-500/50 text-emerald-200 rounded-2xl shadow-lg flex items-center justify-between text-xs font-bold animate-in fade-in">
-              <div className="flex items-center gap-2">
-                <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
-                <span>{successMsg}</span>
-              </div>
-            </div>
-          )}
-
-          {/* Sandbox Testing Mode (Quick Toggle for QA / Reviewers) */}
-          {showSandboxControls && (
-            <div className="p-4 bg-stone-900/90 border border-emerald-500/40 rounded-2xl space-y-2 text-xs animate-in fade-in">
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-emerald-400 flex items-center gap-1.5 font-mono text-[11px] uppercase">
-                  <ShieldCheck className="w-4 h-4 text-emerald-400" />
-                  Google Play In-App Billing Sandbox Switcher
-                </span>
-                <span className="text-[10px] text-stone-400">Instant Entitlement Simulation</span>
-              </div>
-              <p className="text-[11px] text-stone-400">
-                Quickly test tier gates and features without making live charges.
-              </p>
-              <div className="flex flex-wrap items-center gap-2 pt-1">
-                <button
-                  onClick={() => handleGooglePlayPurchase('basic')}
-                  className="px-3 py-1.5 bg-stone-800 hover:bg-stone-750 text-stone-200 rounded-lg text-[11px] font-semibold border border-stone-700"
-                >
-                  Activate Basic ($9.99)
-                </button>
-                <button
-                  onClick={() => handleGooglePlayPurchase('basic_qr')}
-                  className="px-3 py-1.5 bg-amber-950/60 hover:bg-amber-900/80 text-amber-300 rounded-lg text-[11px] font-semibold border border-amber-500/40"
-                >
-                  Activate Basic+QR ($14.99)
-                </button>
-                <button
-                  onClick={() => handleGooglePlayPurchase('pro_unlimited')}
-                  className="px-3 py-1.5 bg-emerald-950/60 hover:bg-emerald-900/80 text-emerald-300 rounded-lg text-[11px] font-semibold border border-emerald-500/40"
-                >
-                  Activate Pro Unlimited ($19.99)
-                </button>
-                <button
-                  onClick={() => handleGooglePlayPurchase('trial')}
-                  className="px-3 py-1.5 bg-stone-850 hover:bg-stone-800 text-stone-400 rounded-lg text-[11px] font-semibold border border-stone-750"
-                >
-                  Reset 14-Day Trial
-                </button>
-              </div>
+          {!googlePlayConfig.configured && (
+            <div role="status" className="rounded-xl border border-amber-500/30 bg-amber-950/30 p-4 text-xs text-amber-200">
+              Google Play purchase verification is not configured. Purchases and plan changes are disabled until they can be verified securely on the server.
             </div>
           )}
 
@@ -276,15 +163,14 @@ export const SubscriptionModal: React.FC = () => {
               </div>
 
               <button
-                onClick={() => handleGooglePlayPurchase('basic')}
-                disabled={isProcessing || subscription.plan === 'basic'}
+                disabled={!googlePlayConfig.configured || subscription.plan === 'basic'}
                 className={`w-full py-2.5 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition-colors shadow-sm ${
                   subscription.plan === 'basic'
                     ? 'bg-emerald-600 text-white cursor-default'
-                    : 'bg-stone-800 hover:bg-stone-700 text-white border border-stone-700'
+                    : 'bg-stone-800 text-stone-500 border border-stone-700 cursor-not-allowed'
                 }`}
               >
-                {subscription.plan === 'basic' ? 'Current Plan Active' : 'Subscribe $9.99/mo'}
+                {subscription.plan === 'basic' ? 'Current Plan Active' : 'Purchases unavailable'}
               </button>
             </div>
 
@@ -333,15 +219,14 @@ export const SubscriptionModal: React.FC = () => {
               </div>
 
               <button
-                onClick={() => handleGooglePlayPurchase('basic_qr')}
-                disabled={isProcessing || subscription.plan === 'basic_qr'}
+                disabled={!googlePlayConfig.configured || subscription.plan === 'basic_qr'}
                 className={`w-full py-2.5 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition-transform active:scale-95 shadow-sm ${
                   subscription.plan === 'basic_qr'
                     ? 'bg-emerald-600 text-white cursor-default'
-                    : 'bg-amber-400 hover:bg-amber-300 text-stone-950 font-black'
+                    : 'bg-amber-400/40 text-stone-500 cursor-not-allowed'
                 }`}
               >
-                {subscription.plan === 'basic_qr' ? 'Current Plan Active' : 'Subscribe $14.99/mo'}
+                {subscription.plan === 'basic_qr' ? 'Current Plan Active' : 'Purchases unavailable'}
               </button>
             </div>
 
@@ -388,23 +273,21 @@ export const SubscriptionModal: React.FC = () => {
 
               <div className="space-y-2">
                 <button
-                  onClick={() => handleGooglePlayPurchase('pro_unlimited')}
-                  disabled={isProcessing || subscription.plan === 'pro_unlimited'}
+                  disabled={!googlePlayConfig.configured || subscription.plan === 'pro_unlimited'}
                   className={`w-full py-2.5 px-3 rounded-xl font-black text-xs flex items-center justify-center gap-1.5 transition-transform active:scale-95 shadow-lg ${
                     subscription.plan === 'pro_unlimited'
                       ? 'bg-emerald-500 text-stone-950 cursor-default'
-                      : 'bg-emerald-400 hover:bg-emerald-300 text-stone-950'
+                      : 'bg-emerald-400/40 text-stone-500 cursor-not-allowed'
                   }`}
                 >
-                  {subscription.plan === 'pro_unlimited' ? 'Current Plan Active' : 'Subscribe $19.99/mo'}
+                  {subscription.plan === 'pro_unlimited' ? 'Current Plan Active' : 'Purchases unavailable'}
                 </button>
 
                 <button
-                  onClick={() => handleGooglePlayPurchase('pro_unlimited_yearly')}
-                  disabled={isProcessing || subscription.plan === 'pro_unlimited_yearly'}
-                  className="w-full py-2 px-3 bg-stone-900 hover:bg-stone-850 text-stone-300 text-[11px] font-semibold rounded-xl border border-stone-800 transition-colors font-mono"
+                  disabled={!googlePlayConfig.configured || subscription.plan === 'pro_unlimited_yearly'}
+                  className="w-full py-2 px-3 bg-stone-900 text-stone-500 text-[11px] font-semibold rounded-xl border border-stone-800 font-mono cursor-not-allowed"
                 >
-                  {subscription.plan === 'pro_unlimited_yearly' ? 'Active Yearly ($199.99/yr)' : 'Or Yearly: $199.99/yr'}
+                  {subscription.plan === 'pro_unlimited_yearly' ? 'Active Yearly ($199.99/yr)' : 'Yearly purchases unavailable'}
                 </button>
               </div>
             </div>
@@ -418,14 +301,6 @@ export const SubscriptionModal: React.FC = () => {
               <span>Billed securely through <strong>Google Play Billing</strong> on Android. Cancel or manage anytime in Google Play Store settings.</span>
             </div>
 
-            {subscription.status === 'active' && (
-              <button
-                onClick={cancelSubscription}
-                className="text-stone-400 hover:text-rose-400 text-xs font-semibold underline shrink-0 transition-colors"
-              >
-                Cancel Auto-Renew
-              </button>
-            )}
           </div>
 
         </div>

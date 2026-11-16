@@ -10,6 +10,7 @@ coverage/
 .aistudio/
 .firebase/
 .idea/
+.secret.local
 
 # Android local signing and build outputs
 android/keystore.properties

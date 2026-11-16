@@ -15,7 +15,6 @@ export interface SubscriptionState {
   trialEndDate: string;
   currentPeriodEnd: string;
   googlePlayOrderId?: string;
-  googlePlayPurchaseToken?: string;
   autoRenew: boolean;
 }
 

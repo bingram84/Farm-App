@@ -9,15 +9,32 @@ service cloud.firestore {
       return isSignedIn() && data.ownerId == request.auth.uid;
     }
 
-    // All app data is stored in top-level collections and is owned by one Firebase user.
-    match /{collection}/{documentId} {
-      allow read: if owns(resource.data);
-      allow create: if owns(request.resource.data);
-      allow update: if owns(resource.data) && owns(request.resource.data);
-      allow delete: if owns(resource.data);
+    function isFarmDataCollection(collection) {
+      return collection in [
+        'animals',
+        'animalHarvests',
+        'activityLog',
+        'breedingRecords',
+        'calendarEvents',
+        'farmSettings',
+        'fields',
+        'fieldNotes',
+        'grazingRotations',
+        'harvests',
+        'livestockGroups',
+        'medicalRecords',
+        'pastures'
+      ];
     }
 
-    // Keep nested documents and any unmatched paths private by default.
+    match /{collection}/{documentId} {
+      allow read: if isFarmDataCollection(collection) && owns(resource.data);
+      allow create: if isFarmDataCollection(collection) && owns(request.resource.data);
+      allow update: if isFarmDataCollection(collection) &&
+        owns(resource.data) && owns(request.resource.data);
+      allow delete: if isFarmDataCollection(collection) && owns(resource.data);
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

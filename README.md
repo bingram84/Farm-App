@@ -13,9 +13,21 @@ Production web app: https://gen-lang-client-0588394786.web.app/
 
 1. Install dependencies:
    `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
+2. Copy [.env.example](.env.example) to `.env` and set `GEMINI_API_KEY` for local server development
 3. Run the app:
    `npm run dev`
+
+## Server-Side Access Controls
+
+The app's pages are a static client-side interface; private farm records are protected by Firebase services, not by hiding page URLs. Firestore rules require authentication and a matching Firebase `ownerId`, allow only the app's known collections, and deny client access to subscription records until server-side billing verification is implemented. Google Drive access uses Google OAuth tokens that Google verifies for each operation.
+
+The `/api/**` endpoints are routed through Firebase Cloud Functions. Each API request must include a valid Firebase ID token; the Gemini key is read from a Functions secret, not shipped in the web bundle. For local development, the Express server mounts the same authenticated API. `npm run dev` explicitly enables development mode; `npm start` serves only a production build.
+
+Firebase Storage rules permit access only under `users/{your-firebase-uid}/...` and deny all other paths. The current app does not directly upload files to Firebase Storage. No default account passwords are shipped; the Firebase web API key in `firebase-applet-config.json` is public client configuration, not an authentication credential.
+
+Install the Functions dependencies with `npm install --prefix functions`. To configure Gemini for production, set the secret with `npx firebase-tools functions:secrets:set GEMINI_API_KEY`. Deploy the API, Hosting rewrite, and database/storage rules with `npx firebase-tools deploy --only functions,hosting,firestore:rules,storage`. Cloud Functions deployment requires a Firebase project configured for billing. For local Functions secret testing, use the ignored `functions/.secret.local` file.
+
+Google Play purchase verification is not configured in this project. The exposed test switcher and fake purchase grants have been removed; subscription purchase buttons remain disabled until a real server-side Google Play verification integration is added.
 
 ## Error Monitoring
 
@@ -25,7 +37,7 @@ To receive email notifications, configure a Sentry Issue Alert for the project a
 
 ## Google Account Sync
 
-Sign in with the same Google account on each device. Firestore records are scoped to that account's Firebase user ID, and the rules in `firestore.rules` prevent other accounts from reading or changing them. After selecting the correct Firebase project, publish the rules with `firebase deploy --only firestore:rules`.
+Sign in with the same Google account on each device. Firestore records are scoped to that account's Firebase user ID, and the rules in `firestore.rules` prevent other accounts from reading or changing them. Publish the rules with `npx firebase-tools deploy --only firestore:rules`.
 
 For the Android Capacitor app, Firebase Authentication must also allow the local WebView origin: in Firebase Console open **Authentication > Settings > Authorized domains** and ensure `localhost` is listed. The app uses `https://localhost` internally. Firestore rules deployment does not change this Authentication setting.
 

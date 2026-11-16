@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { Capacitor } from '@capacitor/core';
 import { useFarm } from '../context/FarmContext';
+import { auth } from '../utils/googleAuth';
 import { 
   X, 
   Mic, 
@@ -47,6 +49,11 @@ const VOICE_EXAMPLES = [
   'Hey Google, give cow ANG-204 twenty mL Nuflor antibiotic with 28 days withdrawal',
   'Hey Google, weighed bull ANG-101 at 2210 pounds today'
 ];
+
+const API_BASE_URL = (
+  import.meta.env.VITE_API_BASE_URL ||
+  (Capacitor.isNativePlatform() ? 'https://qklabs.us' : '')
+).replace(/\/$/, '');
 
 export const VoiceCommandModal: React.FC<VoiceCommandModalProps> = ({
   isOpen,
@@ -248,48 +255,53 @@ export const VoiceCommandModal: React.FC<VoiceCommandModalProps> = ({
       // Try calling server-side Gemini 3.8 Flash endpoint
       setIsGeminiProcessing(true);
       try {
-        const res = await fetch('/api/gemini/parse-voice', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            transcript: textToParse,
-            animals,
-            fields,
-            pastures,
-            livestockGroups,
-            medicalRecords,
-            breedingRecords,
-            grazingRotations
-          })
-        });
+        const user = auth.currentUser;
+        if (user) {
+          const idToken = await user.getIdToken();
+          const res = await fetch(`${API_BASE_URL}/api/gemini/parse-voice`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${idToken}`,
+            },
+            body: JSON.stringify({
+              transcript: textToParse,
+              animals,
+              pastures,
+              medicalRecords,
+              breedingRecords,
+              grazingRotations
+            })
+          });
 
-        if (res.ok) {
-          const geminiResult = await res.json();
-          if (geminiResult && geminiResult.actionType) {
-            setParsedAction({
-              type: geminiResult.actionType,
-              title: geminiResult.title || 'Gemini Parsed Action',
-              summary: geminiResult.summary || textToParse,
-              confidence: geminiResult.confidence || 0.95,
-              data: geminiResult.data || {}
-            });
+          if (res.ok) {
+            const geminiResult = await res.json();
+            if (geminiResult && geminiResult.actionType) {
+              setParsedAction({
+                type: geminiResult.actionType,
+                title: geminiResult.title || 'Gemini Parsed Action',
+                summary: geminiResult.summary || textToParse,
+                confidence: geminiResult.confidence || 0.95,
+                data: geminiResult.data || {}
+              });
 
-            if (geminiResult.spokenResponse) {
-              setGeminiSpokenResponse(geminiResult.spokenResponse);
-              if (isVoiceReadbackEnabled) {
-                speakText(geminiResult.spokenResponse);
+              if (geminiResult.spokenResponse) {
+                setGeminiSpokenResponse(geminiResult.spokenResponse);
+                if (isVoiceReadbackEnabled) {
+                  speakText(geminiResult.spokenResponse);
+                }
               }
+              setIsGeminiProcessing(false);
+              return;
             }
-            setIsGeminiProcessing(false);
-            return;
+          } else {
+            reportError(
+              new Error('Voice parsing service request failed'),
+              'third_party',
+              'gemini-voice-parse',
+              String(res.status)
+            );
           }
-        } else {
-          reportError(
-            new Error('Voice parsing service request failed'),
-            'third_party',
-            'gemini-voice-parse',
-            String(res.status)
-          );
         }
       } catch (err) {
         reportError(err, 'third_party', 'gemini-voice-parse');

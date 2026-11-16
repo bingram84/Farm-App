@@ -15,7 +15,7 @@ import {
   setPersistence,
   browserLocalPersistence
 } from 'firebase/auth';
-import { getFirestore, doc, getDocFromServer, enableIndexedDbPersistence } from 'firebase/firestore';
+import { getFirestore, enableIndexedDbPersistence } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 import { reportError } from './errorReporting';
 
@@ -42,20 +42,6 @@ enableIndexedDbPersistence(db).catch((err) => {
     reportError(err, 'database', 'enable-offline-persistence');
   }
 });
-
-// Connection test
-async function testFirestoreConnection() {
-  try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
-  } catch (error) {
-    if (error instanceof Error && error.message.includes('offline')) {
-      console.warn('Firestore offline status:', error.message);
-    } else {
-      reportError(error, 'database', 'connection-check');
-    }
-  }
-}
-testFirestoreConnection();
 
 let isSigningIn = false;
 let cachedAccessToken: string | null = null;
