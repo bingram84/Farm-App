@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Built-In Intent: OPEN_APP_FEATURE (Daily Farm Briefing & Voice Assistant) -->
+    <capability android:name="actions.intent.OPEN_APP_FEATURE">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.qkfarm.managment"
+            android:targetClass="com.qkfarm.managment.MainActivity"
+            android:data="qkfarm://briefing">
+            <parameter
+                android:name="feature"
+                android:key="featureParam"/>
+        </intent>
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.qkfarm.managment"
+            android:targetClass="com.qkfarm.managment.MainActivity"
+            android:data="qkfarm://briefing" />
+    </capability>
+
+    <!-- Built-In Intent: CREATE_NOTE (Voice Dictate Field & Herd Notes) -->
+    <capability android:name="actions.intent.CREATE_NOTE">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.qkfarm.managment"
+            android:targetClass="com.qkfarm.managment.MainActivity"
+            android:data="qkfarm://note">
+            <parameter
+                android:name="note.text"
+                android:key="text"/>
+        </intent>
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.qkfarm.managment"
+            android:targetClass="com.qkfarm.managment.MainActivity"
+            android:data="qkfarm://note" />
+    </capability>
+
+    <!-- Static Shortcuts for Google Assistant, Android Long-Press, and Voice Launcher -->
+    <shortcut
+        android:shortcutId="farm_briefing"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_briefing_short"
+        android:shortcutLongLabel="@string/shortcut_briefing_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.qkfarm.managment"
+            android:targetClass="com.qkfarm.managment.MainActivity"
+            android:data="qkfarm://briefing" />
+        <capability-binding android:key="actions.intent.OPEN_APP_FEATURE">
+            <parameter-binding
+                android:key="feature"
+                android:value="featureParam" />
+        </capability-binding>
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="take_field_note"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_note_short"
+        android:shortcutLongLabel="@string/shortcut_note_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.qkfarm.managment"
+            android:targetClass="com.qkfarm.managment.MainActivity"
+            android:data="qkfarm://note" />
+        <capability-binding android:key="actions.intent.CREATE_NOTE">
+            <parameter-binding
+                android:key="note.text"
+                android:value="text" />
+        </capability-binding>
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="hands_free_voice"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_voice_short"
+        android:shortcutLongLabel="@string/shortcut_voice_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.qkfarm.managment"
+            android:targetClass="com.qkfarm.managment.MainActivity"
+            android:data="qkfarm://voice" />
+    </shortcut>
+
+</shortcuts>

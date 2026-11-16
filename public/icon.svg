@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <!-- Dark Slate / Obsidian Base Gradient -->
+    <linearGradient id="darkBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f1115"/>
+      <stop offset="50%" stop-color="#090a0d"/>
+      <stop offset="100%" stop-color="#050608"/>
+    </linearGradient>
+
+    <!-- Neon Lime to Electric Cyan Precision Hex Gradient -->
+    <linearGradient id="neonGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#4ade80"/>
+      <stop offset="45%" stop-color="#22c55e"/>
+      <stop offset="75%" stop-color="#06b6d4"/>
+      <stop offset="100%" stop-color="#0ea5e9"/>
+    </linearGradient>
+
+    <linearGradient id="cyanGreenGlow" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#06b6d4"/>
+      <stop offset="100%" stop-color="#4ade80"/>
+    </linearGradient>
+
+    <!-- Drop Shadow Filter -->
+    <filter id="hexGlow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="6" stdDeviation="10" flood-color="#06b6d4" flood-opacity="0.35"/>
+      <feDropShadow dx="0" dy="2" stdDeviation="4" flood-color="#4ade80" flood-opacity="0.3"/>
+    </filter>
+  </defs>
+
+  <!-- Squircle Base with Dark Background -->
+  <rect width="512" height="512" rx="112" fill="url(#darkBg)"/>
+  <rect x="16" y="16" width="480" height="480" rx="96" fill="none" stroke="#1f242d" stroke-width="3" opacity="0.6"/>
+
+  <!-- Precision Hexagon Emblem & Monogram -->
+  <g filter="url(#hexGlow)">
+    <!-- Hexagon Outer Stroke -->
+    <polygon 
+      points="256,64 394,144 394,304 256,384 118,304 118,144" 
+      fill="none" 
+      stroke="url(#neonGradient)" 
+      stroke-width="18" 
+      stroke-linejoin="round"
+      stroke-linecap="round"
+    />
+
+    <!-- Stylized Q (Curved Loop + Dot) -->
+    <path 
+      d="M 238 160 C 182 160 152 195 152 244 C 152 293 182 328 238 328" 
+      fill="none" 
+      stroke="url(#neonGradient)" 
+      stroke-width="18" 
+      stroke-linecap="round"
+    />
+    <!-- Dot for Q -->
+    <circle cx="254" cy="336" r="10" fill="#4ade80"/>
+
+    <!-- Stylized K (Chevron / Angle Pointing Left) -->
+    <polyline 
+      points="368,172 294,244 368,316" 
+      fill="none" 
+      stroke="url(#neonGradient)" 
+      stroke-width="18" 
+      stroke-linecap="round" 
+      stroke-linejoin="round"
+    />
+  </g>
+
+  <!-- "QK Labs" Bold Modern Typography -->
+  <text 
+    x="256" 
+    y="446" 
+    font-family="'Plus Jakarta Sans', system-ui, -apple-system, sans-serif" 
+    font-weight="900" 
+    font-size="46" 
+    fill="#ffffff" 
+    text-anchor="middle" 
+    letter-spacing="2"
+  >
+    QK Labs
+  </text>
+</svg>

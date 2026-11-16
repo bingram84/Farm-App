@@ -1,0 +1,20 @@
+node_modules/
+build/
+dist/
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
+
+.aistudio/
+.firebase/
+.idea/
+
+# Android local signing and build outputs
+android/keystore.properties
+android/app/upload-keystore.jks
+*.jks
+*.keystore
+*.aab
+*.apk

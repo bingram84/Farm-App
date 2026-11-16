@@ -1,0 +1,13 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">QK Farm Management</string>
+    <string name="title_activity_main">QK Farm Management</string>
+    <string name="package_name">com.qkfarm.managment</string>
+    <string name="custom_url_scheme">com.qkfarm.managment</string>
+    <string name="shortcut_briefing_short">Farm Briefing</string>
+    <string name="shortcut_briefing_long">Daily Farm Voice Briefing</string>
+    <string name="shortcut_note_short">Field Note</string>
+    <string name="shortcut_note_long">Voice Dictate Field Note</string>
+    <string name="shortcut_voice_short">Hands-Free Voice</string>
+    <string name="shortcut_voice_long">Hands-Free Muddy Hands Mode</string>
+</resources>
