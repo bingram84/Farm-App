@@ -17,6 +17,7 @@ import {
 } from 'firebase/auth';
 import { getFirestore, doc, getDocFromServer, enableIndexedDbPersistence } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
+import { reportError } from './errorReporting';
 
 // Reuse existing app if already initialized
 const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
@@ -26,6 +27,7 @@ export const auth = getAuth(app);
 // Enforce long-term cross-platform session persistence for desktop & mobile
 setPersistence(auth, browserLocalPersistence).catch((err) => {
   console.warn('Firebase Auth persistence notice:', err?.message || err);
+  reportError(err, 'auth', 'set-persistence');
 });
 
 export const db = getFirestore(app, (firebaseConfig as any).firestoreDatabaseId);
@@ -36,6 +38,8 @@ enableIndexedDbPersistence(db).catch((err) => {
     console.warn('Firestore persistence warning: Multiple tabs open');
   } else if (err.code === 'unimplemented') {
     console.warn('Firestore persistence warning: Browser lacks IndexedDB support');
+  } else {
+    reportError(err, 'database', 'enable-offline-persistence');
   }
 });
 
@@ -46,6 +50,8 @@ async function testFirestoreConnection() {
   } catch (error) {
     if (error instanceof Error && error.message.includes('offline')) {
       console.warn('Firestore offline status:', error.message);
+    } else {
+      reportError(error, 'database', 'connection-check');
     }
   }
 }
@@ -76,6 +82,7 @@ export interface FirestoreErrorInfo {
 }
 
 export function handleFirestoreError(error: unknown, operationType: OperationType, path: string | null) {
+  reportError(error, 'database', operationType);
   const errInfo: FirestoreErrorInfo = {
     error: error instanceof Error ? error.message : String(error),
     authInfo: {
@@ -142,6 +149,7 @@ export const initAuth = (
     })
     .catch((err) => {
       console.warn('Firebase getRedirectResult info:', err?.message || err);
+      reportError(err, 'auth', 'redirect-result');
     });
 
   return onAuthStateChanged(auth, async (user: User | null) => {
@@ -239,6 +247,7 @@ export const googleSignIn = async (
     }
 
     console.warn('Google Sign-In Notice:', code || message || error);
+    reportError(error, 'auth', 'google-sign-in');
     throw error;
   } finally {
     isSigningIn = false;
@@ -250,6 +259,11 @@ export const getAccessToken = async (): Promise<string | null> => {
 };
 
 export const logoutGoogle = async () => {
-  await signOut(auth);
-  cachedAccessToken = null;
+  try {
+    await signOut(auth);
+    cachedAccessToken = null;
+  } catch (error) {
+    reportError(error, 'auth', 'google-sign-out');
+    throw error;
+  }
 };

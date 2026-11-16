@@ -9,6 +9,7 @@ import { collection, limit, onSnapshot, orderBy, query, where } from 'firebase/f
 import { auth, db, googleSignIn, logoutGoogle, initAuth, formatAuthErrorMessage } from '../utils/googleAuth';
 import { LogIn, LogOut, ChevronDown, FileText, CheckCircle2, User as UserIcon, RefreshCw } from 'lucide-react';
 import { CenteredOverlay } from './CenteredOverlay';
+import { reportError } from '../utils/errorReporting';
 
 interface GoogleAccountButtonProps {
   onOpenReportModal?: () => void;
@@ -81,6 +82,7 @@ export const GoogleAccountButton: React.FC<GoogleAccountButtonProps> = ({
       } as ActivityEntry))),
       error => {
         console.error('Could not load recent farm activity:', error);
+        reportError(error, 'database', 'activity-log-listen');
         setActivityError('Recent activity is unavailable. Firestore activity indexes may still be deploying.');
       }
     );
@@ -119,6 +121,7 @@ export const GoogleAccountButton: React.FC<GoogleAccountButtonProps> = ({
       setDropdownOpen(false);
     } catch (err) {
       console.error('Sign out error:', err);
+      reportError(err, 'auth', 'google-sign-out');
     }
   };
 
@@ -132,6 +135,7 @@ export const GoogleAccountButton: React.FC<GoogleAccountButtonProps> = ({
       localStorage.setItem(LOCAL_OPERATOR_KEY, JSON.stringify(profile));
     } catch (error) {
       console.error('Could not save the farm profile on this device:', error);
+      reportError(error, 'storage', 'save-operator-profile');
       setAuthError('Could not save the farm profile on this device. Check available storage and try again.');
       return;
     }

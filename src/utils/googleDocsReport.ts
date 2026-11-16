@@ -4,6 +4,29 @@
  */
 
 import { Animal, HarvestYield, AnimalHarvest, MedicalRecord, GrazingRotation } from '../types/farm';
+import { reportError } from './errorReporting';
+
+async function fetchGoogleDocs(
+  url: string,
+  options: RequestInit,
+  operation: string
+): Promise<Response> {
+  try {
+    const response = await fetch(url, options);
+    if (!response.ok) {
+      reportError(
+        new Error('Google Docs API request failed'),
+        'third_party',
+        operation,
+        String(response.status)
+      );
+    }
+    return response;
+  } catch (error) {
+    reportError(error, 'third_party', operation);
+    throw error;
+  }
+}
 
 export interface ReportOptions {
   title: string;
@@ -39,7 +62,7 @@ export async function createGoogleDocReport(
   const docTitle = `QK Farm Management - ${options.title} (${new Date().toLocaleDateString()})`;
 
   // 1. Create blank document via Google Docs API
-  const createRes = await fetch('https://docs.googleapis.com/v1/documents', {
+  const createRes = await fetchGoogleDocs('https://docs.googleapis.com/v1/documents', {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${accessToken}`,
@@ -48,7 +71,7 @@ export async function createGoogleDocReport(
     body: JSON.stringify({
       title: docTitle,
     }),
-  });
+  }, 'google-doc-create');
 
   if (!createRes.ok) {
     const errData = await createRes.json().catch(() => ({}));
@@ -64,7 +87,7 @@ export async function createGoogleDocReport(
   const contentText = buildReportTextContent(options, dateStr);
 
   // 3. Send batchUpdate to insert text
-  const updateRes = await fetch(
+  const updateRes = await fetchGoogleDocs(
     `https://docs.googleapis.com/v1/documents/${documentId}:batchUpdate`,
     {
       method: 'POST',
@@ -82,7 +105,8 @@ export async function createGoogleDocReport(
           },
         ],
       }),
-    }
+    },
+    'google-doc-update'
   );
 
   if (!updateRes.ok) {

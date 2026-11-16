@@ -7,6 +7,7 @@ import React, { useState, useEffect } from 'react';
 import { useFarm } from '../context/FarmContext';
 import { initAuth, googleSignIn, logoutGoogle } from '../utils/googleAuth';
 import { createGoogleDocReport, GeneratedDocResult } from '../utils/googleDocsReport';
+import { reportError } from '../utils/errorReporting';
 import { FarmReportPrintView, FarmReportType } from './FarmReportPrintView';
 import { User } from 'firebase/auth';
 import {
@@ -162,6 +163,7 @@ export const GoogleDocsReportModal: React.FC<GoogleDocsReportModalProps> = ({
       setGeneratedDoc(result);
     } catch (err: any) {
       console.error('Doc generation error:', err);
+      reportError(err, 'third_party', 'google_docs_report');
       if (err.message?.includes('401') || err.message?.includes('Unauthorized')) {
         setNeedsAuth(true);
         setErrorMessage('Google session expired. Please sign in again.');

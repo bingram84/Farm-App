@@ -40,6 +40,7 @@ interface PedigreeNode {
 }
 
 import { updateDynamicFavicon, FarmIconConfig } from '../utils/dynamicFavicon';
+import { reportError } from '../utils/errorReporting';
 
 export interface BatchAnimalImportResult {
   added: number;
@@ -183,6 +184,7 @@ const readStoredValue = <T,>(key: string, fallback: T, ownerId: string | null): 
   } catch (error) {
     if (typeof fallback === 'string' && saved) return saved as T;
     console.error(`Failed to load local data for ${key}:`, error);
+    reportError(error, 'storage', 'read-farm-cache');
     return fallback;
   }
 };
@@ -221,6 +223,7 @@ const readFarmData = (ownerId: string | null) => {
       if (saved) return JSON.parse(saved) as T[];
     } catch (error) {
       console.error(`Failed to load local data for ${key}:`, error);
+      reportError(error, 'storage', 'read-farm-cache');
     }
     return checkIsClearedFresh(ownerId) ? empty : seed;
   };
@@ -335,6 +338,7 @@ export const FarmProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       },
       (error) => {
         console.error(`Firestore ${collectionName} sync failed for the signed-in account:`, error);
+        reportError(error, 'database', 'collection-listen');
       }
     );
 
@@ -364,6 +368,7 @@ export const FarmProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       },
       (error) => {
         console.error('Firestore farm settings sync failed for the signed-in account:', error);
+        reportError(error, 'database', 'settings-listen');
       }
     );
 
@@ -381,6 +386,7 @@ export const FarmProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         localStorage.setItem(getStorageKey(key, activeOwnerId), JSON.stringify(value));
       } catch (error) {
         console.error(`Failed to save local farm data for ${key}:`, error);
+        reportError(error, 'storage', 'persist-farm-cache');
       }
     };
     persist(STORAGE_KEYS.FARM_NAME, farmName);

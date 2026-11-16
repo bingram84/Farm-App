@@ -16,6 +16,7 @@ import {
   ShieldAlert
 } from 'lucide-react';
 import { parseVoiceCommand, ParsedVoiceAction } from '../utils/voiceParser';
+import { reportError } from '../utils/errorReporting';
 import { 
   isSpeechRecognitionSupported, 
   playAudioFeedback, 
@@ -282,9 +283,16 @@ export const VoiceCommandModal: React.FC<VoiceCommandModalProps> = ({
             setIsGeminiProcessing(false);
             return;
           }
+        } else {
+          reportError(
+            new Error('Voice parsing service request failed'),
+            'third_party',
+            'gemini-voice-parse',
+            String(res.status)
+          );
         }
       } catch (err) {
-        // Network or server error - gracefully fallback to local agricultural parser
+        reportError(err, 'third_party', 'gemini-voice-parse');
       }
 
       // Fallback: Local Rule-based voice parser (works 100% offline)

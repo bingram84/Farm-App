@@ -17,6 +17,12 @@ Production web app: https://gen-lang-client-0588394786.web.app/
 3. Run the app:
    `npm run dev`
 
+## Error Monitoring
+
+The app sends sanitized production error diagnostics to Sentry only when `VITE_SENTRY_DSN` is configured. Create a Sentry project, then add its client DSN to the production environment used for web and Android builds. Optionally set `VITE_APP_VERSION` to label events by release. Do not put server secrets in Vite environment variables.
+
+To receive email notifications, configure a Sentry Issue Alert for the project and enable email notifications in your Sentry account. Without a DSN, production error reporting is disabled.
+
 ## Google Account Sync
 
 Sign in with the same Google account on each device. Firestore records are scoped to that account's Firebase user ID, and the rules in `firestore.rules` prevent other accounts from reading or changing them. After selecting the correct Firebase project, publish the rules with `firebase deploy --only firestore:rules`.

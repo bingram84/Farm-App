@@ -2,6 +2,7 @@
  * Google Drive Integration Utility for QK Farm Management
  * Provides file listing, farm backup upload, folder creation, and export.
  */
+import { reportError } from './errorReporting';
 
 export interface DriveFileItem {
   id: string;
@@ -34,6 +35,7 @@ export const listDriveFiles = async (accessToken: string): Promise<DriveFileItem
     return data.files || [];
   } catch (error) {
     console.error('Error listing Google Drive files:', error);
+    reportError(error, 'third_party', 'google-drive-list-files');
     throw error;
   }
 };
@@ -87,6 +89,7 @@ export const uploadFileToGoogleDrive = async (
     return await res.json();
   } catch (error) {
     console.error('Google Drive Upload Error:', error);
+    reportError(error, 'third_party', 'google-drive-upload');
     throw error;
   }
 };
@@ -118,6 +121,7 @@ export const deleteGoogleDriveFile = async (
     return true;
   } catch (error) {
     console.error('Delete Google Drive File Error:', error);
+    reportError(error, 'third_party', 'google-drive-delete');
     throw error;
   }
 };

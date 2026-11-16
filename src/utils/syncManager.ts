@@ -6,6 +6,7 @@
 import { doc, setDoc, deleteDoc } from 'firebase/firestore';
 import { onAuthStateChanged } from 'firebase/auth';
 import { db, auth } from './googleAuth';
+import { reportError } from './errorReporting';
 
 export interface PendingMutation {
   id: string;
@@ -228,6 +229,7 @@ class OfflineSyncManager {
         syncedCount++;
       } catch (error) {
         console.warn(`Offline sync attempt for mutation ${item.id}:`, error);
+        reportError(error, 'sync', 'offline-queue-flush');
         // Increment retry count
         const target = this.queue.find((m) => m.id === item.id);
         if (target) {

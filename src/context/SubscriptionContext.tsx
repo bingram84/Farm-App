@@ -4,6 +4,7 @@ import { syncManager } from '../utils/syncManager';
 import { auth, db } from '../utils/googleAuth';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { onAuthStateChanged } from 'firebase/auth';
+import { reportError } from '../utils/errorReporting';
 
 interface SubscriptionContextType {
   subscription: SubscriptionState;
@@ -86,6 +87,7 @@ export const SubscriptionProvider: React.FC<{ children: ReactNode }> = ({ childr
       (error) => {
         if (userIdRef.current !== userId) return;
         console.error('Firestore subscription sync failed for the signed-in account:', error);
+        reportError(error, 'database', 'subscription-listen');
       }
     );
   }, [authReady, userId]);

@@ -3,6 +3,7 @@ import { useSubscription } from '../context/SubscriptionContext';
 import { useFarm } from '../context/FarmContext';
 import { FarmBadgeIcon } from './FarmBadgeIcon';
 import { SubscriptionPlan } from '../types/subscription';
+import { reportError } from '../utils/errorReporting';
 import { 
   CheckCircle2, 
   X, 
@@ -73,10 +74,17 @@ export const SubscriptionModal: React.FC = () => {
         upgradeToPlan(planToBuy);
         setSuccessMsg(`Google Play Order ${verifyData.orderId} verified successfully!`);
       } else {
+        reportError(
+          new Error('Google Play subscription verification failed'),
+          'third_party',
+          'google-play-verify-subscription',
+          String(res.status)
+        );
         upgradeToPlan(planToBuy);
         setSuccessMsg(`Subscription activated for ${planToBuy}!`);
       }
-    } catch {
+    } catch (error) {
+      reportError(error, 'third_party', 'google-play-verify-subscription');
       // Local fallback for offline mode
       upgradeToPlan(planToBuy);
       setSuccessMsg(`Subscription updated successfully.`);

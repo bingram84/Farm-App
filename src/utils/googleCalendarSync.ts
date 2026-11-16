@@ -2,6 +2,7 @@
  * Google Calendar Integration Utility for QK Farm Management
  * Syncs veterinary treatments, pasture rotation moves, crop harvests, and breeding due dates directly to Google Calendar.
  */
+import { reportError } from './errorReporting';
 
 export interface FarmCalendarEvent {
   summary: string;
@@ -73,6 +74,7 @@ export const createGoogleCalendarEvent = async (
     return await res.json();
   } catch (error) {
     console.error('Google Calendar Event Creation Error:', error);
+    reportError(error, 'third_party', 'google-calendar-create-event');
     throw error;
   }
 };
@@ -99,6 +101,7 @@ export const listGoogleCalendarEvents = async (accessToken: string, farmName: st
     return data.items || [];
   } catch (error) {
     console.error('Google Calendar List Error:', error);
+    reportError(error, 'third_party', 'google-calendar-list-events');
     throw error;
   }
 };
@@ -133,6 +136,7 @@ export const deleteGoogleCalendarEvent = async (
     return true;
   } catch (error) {
     console.error('Delete Calendar Event Error:', error);
+    reportError(error, 'third_party', 'google-calendar-delete-event');
     throw error;
   }
 };

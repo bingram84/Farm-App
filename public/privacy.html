@@ -143,6 +143,7 @@
         <li><strong>Stripe:</strong> Payment and subscription processing. We never store credit card numbers, CVVs, or bank details on our servers; transactions are encrypted and processed by Stripe.</li>
         <li><strong>Google Firebase:</strong> Secure database storage and user authentication.</li>
         <li><strong>Google Workspace (Optional):</strong> If you choose to export summaries to Google Sheets or Google Docs, data is transferred directly using your authorized Google credentials and is never accessed by third parties.</li>
+        <li><strong>Error monitoring:</strong> We use Sentry to receive limited technical diagnostics about application errors, failed sign-ins, sync/database problems, and third-party service failures. Reports are configured to exclude farm records, account identifiers, authentication tokens, and request contents. We use these diagnostics to investigate and resolve product issues.</li>
       </ul>
 
       <h2>5. Data Ownership, Export & Deletion</h2>
