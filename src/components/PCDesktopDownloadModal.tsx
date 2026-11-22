@@ -10,7 +10,6 @@ import {
   Copy, 
   Check, 
   Sparkles, 
-  ShieldCheck, 
   RefreshCw,
   ArrowRightLeft,
   Share2
@@ -25,7 +24,7 @@ interface PCDesktopDownloadModalProps {
 export const PCDesktopDownloadModal: React.FC<PCDesktopDownloadModalProps> = ({ isOpen, onClose }) => {
   const { isInstallable, isInstalled, install } = usePWAInstall();
   const [copiedLink, setCopiedLink] = useState(false);
-  const [activeTab, setActiveTab] = useState<'install-pc' | 'play-store-pc' | 'sync'>('install-pc');
+  const [activeTab, setActiveTab] = useState<'install-pc' | 'sync'>('install-pc');
 
   if (!isOpen) return null;
 
@@ -103,18 +102,6 @@ export const PCDesktopDownloadModal: React.FC<PCDesktopDownloadModalProps> = ({ 
           >
             <Laptop className="w-4 h-4" />
             <span>1-Click PC & Desktop App</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab('play-store-pc')}
-            className={`px-4 py-2.5 rounded-t-xl transition-all border-b-2 flex items-center gap-2 whitespace-nowrap ${
-              activeTab === 'play-store-pc'
-                ? 'border-emerald-400 text-emerald-300 bg-stone-900/60 font-black'
-                : 'border-transparent text-stone-400 hover:text-stone-200'
-            }`}
-          >
-            <ShieldCheck className="w-4 h-4 text-emerald-400" />
-            <span>Google Play Store on PC</span>
           </button>
 
           <button
@@ -233,72 +220,7 @@ export const PCDesktopDownloadModal: React.FC<PCDesktopDownloadModalProps> = ({ 
             </div>
           )}
 
-          {/* TAB 2: Google Play Store on PC */}
-          {activeTab === 'play-store-pc' && (
-            <div className="space-y-4">
-              <div className="bg-purple-950/30 border border-purple-500/30 p-4 rounded-2xl space-y-2">
-                <div className="flex items-center gap-2">
-                  <ShieldCheck className="w-4 h-4 text-yellow-300" />
-                  <span className="font-black text-white text-sm">Google Play Store on PC & Chromebooks</span>
-                </div>
-                <p className="text-stone-300 leading-relaxed text-xs">
-                  We have fully updated your app package (<span className="font-mono text-emerald-400 font-bold">versionCode 4</span> / <span className="font-mono text-emerald-400 font-bold">versionName 1.0.3</span>) with Google Play's required PC & Chromebook hardware declarations:
-                </p>
-              </div>
-
-              {/* Checklist configured */}
-              <div className="bg-[#12161f] p-4 rounded-2xl border border-stone-800 space-y-2.5">
-                <h4 className="font-bold text-white text-xs uppercase tracking-wider text-stone-400">
-                  Configured Play Store PC Requirements (Ready in Build v1.0.3):
-                </h4>
-                <div className="space-y-2">
-                  <div className="flex items-start gap-2.5 bg-stone-900/60 p-2.5 rounded-xl border border-stone-800">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                    <div>
-                      <div className="font-bold text-stone-200">Touchscreen Hardware Not Required</div>
-                      <div className="text-[11px] text-stone-400">
-                        Added <code className="text-emerald-400 font-mono">android.hardware.touchscreen=false</code>. This unblocks Google Play from hiding the app on desktop PCs, laptops, and monitors without touchscreens.
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex items-start gap-2.5 bg-stone-900/60 p-2.5 rounded-xl border border-stone-800">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                    <div>
-                      <div className="font-bold text-stone-200">Mouse, Keyboard & Trackpad Navigation Support</div>
-                      <div className="text-[11px] text-stone-400">
-                        Added <code className="text-emerald-400 font-mono">android.hardware.type.pc=false</code> and <code className="text-emerald-400 font-mono">android.hardware.faketouch=false</code>.
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex items-start gap-2.5 bg-stone-900/60 p-2.5 rounded-xl border border-stone-800">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                    <div>
-                      <div className="font-bold text-stone-200">Multi-Window & Dynamic Desktop Resizing</div>
-                      <div className="text-[11px] text-stone-400">
-                        Configured <code className="text-emerald-400 font-mono">resizeableActivity=true</code> and large screens support for 4K desktop monitors and multi-tasking split screens.
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Instructions in Play Console */}
-              <div className="bg-stone-900 p-4 rounded-2xl border border-stone-800 space-y-2">
-                <div className="font-extrabold text-white text-xs">Steps in Google Play Console to enable PC download:</div>
-                <ol className="list-decimal list-inside space-y-1.5 text-[11px] text-stone-300 leading-relaxed">
-                  <li>Log in to your <strong>Google Play Console</strong>.</li>
-                  <li>In the left sidebar, navigate to <strong>Setup</strong> &gt; <strong>Advanced settings</strong> &gt; <strong>Form factors</strong>.</li>
-                  <li>Click <strong>+ Add form factor</strong> and select <strong>ChromeOS</strong> and <strong>Tablets / Large screens</strong>.</li>
-                  <li>Create a new release under your Closed Testing track and upload the updated build (v1.0.3).</li>
-                  <li>Google Play will now allow testers on Chromebooks, PCs, and laptops to download directly!</li>
-                </ol>
-              </div>
-            </div>
-          )}
-
-          {/* TAB 3: Field & Office Sync */}
+          {/* TAB 2: Field & Office Sync */}
           {activeTab === 'sync' && (
             <div className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -343,7 +265,7 @@ export const PCDesktopDownloadModal: React.FC<PCDesktopDownloadModalProps> = ({ 
         <div className="p-4 sm:p-5 bg-[#090b0e] border-t border-stone-800 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
           <div className="text-stone-400 text-[11px] flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
-            <span>Version 1.0.3 (Code 4) · PC & Large-Screen Ready</span>
+            <span>Cross-platform access · PC & Large-Screen Ready</span>
           </div>
           <div className="flex items-center gap-2 w-full sm:w-auto">
             <button

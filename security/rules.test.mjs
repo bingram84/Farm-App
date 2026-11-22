@@ -45,7 +45,7 @@ test('Firestore data is scoped to the signed-in owner and known collections', as
   await assertFails(getDoc(doc(anonymous, 'animals', 'owned')));
 });
 
-test('subscription documents are unavailable to clients until server-side billing exists', async () => {
+test('subscription documents remain server-managed and unavailable to clients', async () => {
   const alice = testEnv.authenticatedContext('alice').firestore();
   const bob = testEnv.authenticatedContext('bob').firestore();
 

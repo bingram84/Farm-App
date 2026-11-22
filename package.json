@@ -13,6 +13,7 @@
     "cap:add:ios": "npx cap add ios",
     "preview": "vite preview",
     "test:security": "npx --yes firebase-tools emulators:exec --project demo-qk-farm-security --only firestore,storage \"node --test security/rules.test.mjs\"",
+    "test:subscription": "node --test functions/subscription.test.cjs",
     "clean": "rm -rf dist server.js",
     "postinstall": "node patch-vite.cjs",
     "lint": "tsc --noEmit"

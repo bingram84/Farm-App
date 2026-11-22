@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useFarm } from '../context/FarmContext';
-import { X, Download, Upload, RotateCcw, FileText, CheckCircle2, AlertCircle, Trash2, Sparkles, Layers, FileSpreadsheet } from 'lucide-react';
+import { X, Download, Upload, FileText, CheckCircle2, AlertCircle, Trash2, Sparkles, Layers, FileSpreadsheet } from 'lucide-react';
 
 interface ExportImportModalProps {
   isOpen: boolean;
@@ -21,8 +21,7 @@ export const ExportImportModal: React.FC<ExportImportModalProps> = ({
     exportLivestockCSV, 
     exportHarvestCSV, 
     exportAnimalHarvestCSV,
-    exportMedicalCSV, 
-    resetToDemoData 
+    exportMedicalCSV
   } = useFarm();
 
   const [importStatus, setImportStatus] = useState<'idle' | 'success' | 'error'>('idle');
@@ -346,19 +345,6 @@ export const ExportImportModal: React.FC<ExportImportModalProps> = ({
                 </button>
               )}
 
-              <button
-                type="button"
-                onClick={() => {
-                  if (confirm('Reset to default farm demo dataset? Any local modifications will be replaced.')) {
-                    resetToDemoData();
-                    onClose();
-                  }
-                }}
-                className="px-3 py-1.5 text-stone-600 bg-stone-100 hover:bg-stone-200 rounded font-medium transition-colors flex items-center gap-1.5"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>Restore Demo Data</span>
-              </button>
             </div>
           </div>
 

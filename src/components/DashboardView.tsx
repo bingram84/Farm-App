@@ -13,7 +13,6 @@ import {
   Activity, 
   CheckCircle2, 
   ShieldAlert,
-  Sparkles,
   Scissors,
   Compass,
   FileText,
@@ -22,8 +21,7 @@ import {
   ChevronDown,
   Check,
   Trash2,
-  Layers,
-  Monitor
+  Layers
 } from 'lucide-react';
 import { Animal } from '../types/farm';
 
@@ -39,7 +37,6 @@ interface DashboardViewProps {
   onAddMedicalForAnimal?: (animal: Animal) => void;
   onOpenClearData?: () => void;
   onOpenHerdMigration?: () => void;
-  onOpenPCDownload?: () => void;
 }
 
 export const DashboardView: React.FC<DashboardViewProps> = ({
@@ -53,8 +50,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onRegisterProgeny,
   onAddMedicalForAnimal,
   onOpenClearData,
-  onOpenHerdMigration,
-  onOpenPCDownload
+  onOpenHerdMigration
 }) => {
   const [dashboardMode, setDashboardMode] = useState<'briefing' | 'analytics' | 'both'>('briefing');
   const [modeDropdownOpen, setModeDropdownOpen] = useState(false);
@@ -183,58 +179,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
         </div>
       </div>
-
-      {/* Tester & Farm Setup Mode Banner */}
-      {onOpenClearData && (
-        <div className="bg-gradient-to-r from-stone-900 via-stone-850 to-stone-900 border border-stone-800 rounded-2xl p-4 sm:p-5 text-white shadow-md flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-          <div className="flex items-start gap-3.5">
-            <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shrink-0 mt-0.5">
-              <Sparkles className="w-5 h-5 text-emerald-400" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-sm font-extrabold text-white">Tester & Farm Setup Mode</span>
-                <span className="text-[10px] bg-emerald-950 text-emerald-400 px-2 py-0.5 rounded-full font-mono border border-emerald-500/30 font-bold">
-                  Demo Data Active
-                </span>
-              </div>
-              <p className="text-xs text-stone-300 mt-1 max-w-2xl leading-relaxed">
-                Currently running sample demo livestock & crop data for demonstration. Ready to test with your own real farm records? Clear demo data to start fresh anytime.
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2.5 shrink-0 self-end sm:self-auto flex-wrap">
-            {onOpenPCDownload && (
-              <button
-                onClick={onOpenPCDownload}
-                className="px-3.5 py-2 bg-cyan-300 hover:bg-cyan-200 active:bg-cyan-400 text-cyan-950 font-black text-xs rounded-xl shadow-xs transition-all flex items-center gap-2 hover:scale-[1.02]"
-                title="Download and switch to PC, Mac, or Chromebook for Office Desktop"
-              >
-                <Monitor className="w-4 h-4 text-cyan-950" />
-                <span>PC & Desktop App</span>
-              </button>
-            )}
-            {onOpenHerdMigration && (
-              <button
-                onClick={onOpenHerdMigration}
-                className="px-3.5 py-2 bg-emerald-400 hover:bg-emerald-300 active:bg-emerald-500 text-emerald-950 font-black text-xs rounded-xl shadow-xs transition-all flex items-center gap-2 hover:scale-[1.02]"
-                title="Migrate your herd or flock in mass from CSV, Excel, or sequential tags"
-              >
-                <Layers className="w-4 h-4 text-emerald-950" />
-                <span>Migrate Herd / Flock in Mass</span>
-              </button>
-            )}
-            <button
-              onClick={onOpenClearData}
-              className="px-3.5 py-2 bg-rose-600 hover:bg-rose-500 active:bg-rose-700 text-white font-bold text-xs rounded-xl shadow-xs transition-all flex items-center gap-2 hover:scale-[1.02]"
-              title="Clear all demo records and start fresh"
-            >
-              <Trash2 className="w-4 h-4" />
-              <span>Clear Demo Data (Start Fresh)</span>
-            </button>
-          </div>
-        </div>
-      )}
 
       {/* RENDER DAILY OVERVIEW BRIEFING */}
       {(dashboardMode === 'briefing' || dashboardMode === 'both') && (
@@ -621,8 +565,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   <div className="flex items-center gap-2.5">
                     <Trash2 className="w-4 h-4 text-rose-600" />
                     <div>
-                      <div className="text-xs font-semibold text-rose-950">Clear Demo Data</div>
-                      <div className="text-[11px] text-rose-700">Start fresh for testers with your own data</div>
+                      <div className="text-xs font-semibold text-rose-950">Clear Farm Data</div>
+                      <div className="text-[11px] text-rose-700">Remove farm records from this account</div>
                     </div>
                   </div>
                   <ArrowRight className="w-3.5 h-3.5 text-rose-400 group-hover:text-rose-600 transition-colors" />

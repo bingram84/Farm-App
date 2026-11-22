@@ -60,7 +60,7 @@ export const GoogleAccountButton: React.FC<GoogleAccountButtonProps> = ({
       if (user) {
         setAuthError(null);
       }
-    });
+    }, undefined, (error) => setAuthError(formatAuthErrorMessage(error)));
     return () => unsubscribe();
   }, []);
 

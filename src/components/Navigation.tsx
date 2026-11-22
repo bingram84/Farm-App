@@ -12,7 +12,6 @@ import {
   CalendarClock, 
   Download, 
   Plus, 
-  RotateCcw,
   Scissors,
   Compass,
   FileText,
@@ -99,7 +98,6 @@ interface NavigationProps {
   onOpenNewMedical: () => void;
   onOpenNewGrazing?: () => void;
   onOpenBackup: () => void;
-  onResetDemo: () => void;
   onOpenClearData?: () => void;
   onOpenHerdMigration?: () => void;
   onOpenPCDownload?: () => void;
@@ -117,7 +115,6 @@ export const Navigation: React.FC<NavigationProps> = ({
   onOpenNewMedical,
   onOpenNewGrazing,
   onOpenBackup,
-  onResetDemo,
   onOpenClearData,
   onOpenHerdMigration,
   onOpenPCDownload,
@@ -407,13 +404,6 @@ export const Navigation: React.FC<NavigationProps> = ({
                     </button>
                   )}
 
-                  <button
-                    onClick={() => { setActionMenuOpen(false); onResetDemo(); }}
-                    className="w-full text-left px-4 py-2 text-xs text-stone-400 hover:bg-stone-850 hover:text-stone-200 flex items-center gap-2.5 transition-colors"
-                  >
-                    <RotateCcw className="w-4 h-4" />
-                    <span>Reset to Farm Demo Data</span>
-                  </button>
                   </>
                 )}
               </CenteredOverlay>
@@ -586,9 +576,6 @@ export const Navigation: React.FC<NavigationProps> = ({
                         <Trash2 className="w-4 h-4 text-rose-500 shrink-0" />
                         <span className="whitespace-nowrap">Clear Data (Start Fresh)</span>
                       </div>
-                      <span className="text-[10px] bg-rose-950 text-rose-300 px-2 py-0.5 rounded-full border border-rose-800/60 font-mono shrink-0 whitespace-nowrap">
-                        Tester
-                      </span>
                     </button>
                   </div>
                 )}

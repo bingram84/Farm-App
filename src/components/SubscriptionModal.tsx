@@ -22,7 +22,10 @@ export const SubscriptionModal: React.FC = () => {
     trialDaysLeft, 
     googlePlayConfig,
     hasQRCodeAccess,
-    maxAnimals
+    maxAnimals,
+    isSignedIn,
+    subscriptionLoading,
+    subscriptionError
   } = useSubscription();
 
   const { farmName, animals } = useFarm();
@@ -36,7 +39,9 @@ export const SubscriptionModal: React.FC = () => {
       case 'basic_qr': return 'Basic + QR Tags Tier ($14.99/mo)';
       case 'pro_unlimited': return 'Pro Unlimited Tier ($19.99/mo)';
       case 'pro_unlimited_yearly': return 'Pro Unlimited Yearly ($199.99/yr)';
-      case 'trial': return `14-Day Free Trial (${trialDaysLeft}d remaining)`;
+      case 'trial': return trialDaysLeft > 0
+        ? `14-Day Free Trial (${trialDaysLeft}d remaining)`
+        : 'Free Trial Ended';
       default: return 'Free / Basic';
     }
   };
@@ -81,7 +86,9 @@ export const SubscriptionModal: React.FC = () => {
             <div className="flex items-center gap-2">
               <Crown className="w-4 h-4 text-emerald-400 shrink-0" />
               <span className="font-semibold text-stone-200">
-                Active Plan: <strong className="text-emerald-400">{getPlanDisplayName(subscription.plan)}</strong>
+                Active Plan: <strong className="text-emerald-400">
+                  {subscriptionLoading ? 'Checking subscription...' : getPlanDisplayName(subscription.plan)}
+                </strong>
               </span>
               {subscription.googlePlayOrderId && (
                 <span className="font-mono text-[10px] bg-stone-900 px-2 py-0.5 rounded text-stone-400 border border-stone-800">
@@ -96,9 +103,21 @@ export const SubscriptionModal: React.FC = () => {
         {/* Modal Body */}
         <div className="p-6 overflow-y-auto space-y-6 flex-1 bg-[#090b0e]">
           
+          {!isSignedIn && (
+            <div role="status" className="rounded-xl border border-sky-500/30 bg-sky-950/30 p-4 text-xs text-sky-200">
+              Sign in with Google to start your account-based 14-day trial. The trial follows your account across devices.
+            </div>
+          )}
+
+          {subscriptionError && (
+            <div role="alert" className="rounded-xl border border-rose-500/30 bg-rose-950/30 p-4 text-xs text-rose-200">
+              {subscriptionError}
+            </div>
+          )}
+
           {!googlePlayConfig.configured && (
             <div role="status" className="rounded-xl border border-amber-500/30 bg-amber-950/30 p-4 text-xs text-amber-200">
-              Google Play purchase verification is not configured. Purchases and plan changes are disabled until they can be verified securely on the server.
+              Google Play purchase verification is not configured, so paid-plan purchases are disabled. Google Play purchases can only be started in the Android app; after server verification, the same Google account can use that plan in this Windows app.
             </div>
           )}
 
@@ -298,7 +317,7 @@ export const SubscriptionModal: React.FC = () => {
           <div className="bg-[#12161f] p-4 rounded-2xl border border-stone-800 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-stone-300">
             <div className="flex items-center gap-2">
               <ShieldCheck className="w-5 h-5 text-emerald-400 shrink-0" />
-              <span>Billed securely through <strong>Google Play Billing</strong> on Android. Cancel or manage anytime in Google Play Store settings.</span>
+              <span>Purchases will use <strong>Google Play Billing</strong> on Android. Sign in with the same Google account to share a verified subscription with Windows.</span>
             </div>
 
           </div>

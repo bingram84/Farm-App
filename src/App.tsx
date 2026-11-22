@@ -44,7 +44,7 @@ declare global {
 }
 
 function FarmApp() {
-  const { farmName, animals, resetToDemoData, markNoteMigrated } = useFarm();
+  const { farmName, animals, markNoteMigrated } = useFarm();
 
   const [activeTab, setActiveTab] = useState<ActiveTab>(() => {
     const requestedTab = new URLSearchParams(window.location.search).get('tab');
@@ -313,11 +313,6 @@ function FarmApp() {
         onOpenGoogleDocsReport={() => setIsGoogleDocsReportOpen(true)}
         onOpenGoogleDrive={() => setIsGoogleDriveOpen(true)}
         onOpenGoogleCalendar={() => setIsGoogleCalendarOpen(true)}
-        onResetDemo={() => {
-          if (confirm('Reset to standard farm demo dataset?')) {
-            resetToDemoData();
-          }
-        }}
       />
 
       {/* Prominent Leaderboard Banner Ad Spot (728x90 desktop / 320x50 mobile responsive) */}
@@ -339,7 +334,6 @@ function FarmApp() {
             onAddMedicalForAnimal={(animal) => handleOpenNewMedical(animal)}
             onOpenClearData={() => setIsClearDataOpen(true)}
             onOpenHerdMigration={() => setIsHerdMigrationOpen(true)}
-            onOpenPCDownload={() => setIsPCDownloadOpen(true)}
           />
         )}
 
@@ -427,16 +421,6 @@ function FarmApp() {
               Clear Data (Fresh Start)
             </button>
             <span aria-hidden="true">·</span>
-            <button
-              onClick={() => {
-                if (confirm('Reset to default farm demo dataset?')) {
-                  resetToDemoData();
-                }
-              }}
-              className="hover:text-stone-300 transition-colors font-medium"
-            >
-              Restore Demo Data
-            </button>
           </div>
         </div>
       </footer>

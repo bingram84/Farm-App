@@ -105,10 +105,11 @@ export function formatAuthErrorMessage(error: any): string {
     return 'Network connection issue. Your farm records are safe offline and will sync once reconnected.';
   }
   if (code === 'auth/unauthorized-domain') {
-    return 'This app address is not authorized for Firebase sign-in. In Firebase Console, open Authentication > Settings > Authorized domains and add localhost, then try again.';
+    const hostname = typeof window !== 'undefined' ? window.location.hostname : 'this app domain';
+    return `This app address (${hostname}) is not authorized for Firebase sign-in. Add it under Firebase Console > Authentication > Settings > Authorized domains.`;
   }
   if (code === 'auth/operation-not-supported-in-this-environment') {
-    return 'Google Sign-In is not supported in this browser environment. Open the app in Chrome or try again from the installed app.';
+    return 'Google Sign-In is not supported in this browser environment. Open the app in Microsoft Edge or try again from the hosted website.';
   }
   return message || 'Google Sign-In could not be completed. Please try again.';
 }
@@ -118,7 +119,8 @@ export function formatAuthErrorMessage(error: any): string {
  */
 export const initAuth = (
   onAuthSuccess?: (user: User | null, token: string | null) => void,
-  onAuthFailure?: () => void
+  onAuthFailure?: () => void,
+  onAuthError?: (error: unknown) => void
 ) => {
   // Check for returning redirect result
   getRedirectResult(auth)
@@ -136,6 +138,7 @@ export const initAuth = (
     .catch((err) => {
       console.warn('Firebase getRedirectResult info:', err?.message || err);
       reportError(err, 'auth', 'redirect-result');
+      onAuthError?.(err);
     });
 
   return onAuthStateChanged(auth, async (user: User | null) => {
@@ -174,9 +177,15 @@ export function createGoogleProvider(extraScopes?: string[]): GoogleAuthProvider
   return provider;
 }
 
+function isStandalonePwa(): boolean {
+  if (typeof window === 'undefined') return false;
+  const navigatorWithStandalone = window.navigator as Navigator & { standalone?: boolean };
+  return window.matchMedia('(display-mode: standalone)').matches ||
+    navigatorWithStandalone.standalone === true;
+}
+
 /**
- * Signs in with Google using popup, with automatic fallback to redirect
- * for mobile WebViews or environments where popups are blocked.
+ * Uses a redirect in installed PWAs and a popup in regular browser tabs.
  */
 export const googleSignIn = async (
   extraScopes?: string[]
@@ -187,6 +196,11 @@ export const googleSignIn = async (
   try {
     isSigningIn = true;
     const provider = createGoogleProvider(extraScopes);
+
+    if (isStandalonePwa()) {
+      await signInWithRedirect(auth, provider);
+      return null;
+    }
 
     let result;
     try {

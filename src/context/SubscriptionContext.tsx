@@ -1,7 +1,9 @@
-import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
-import { SubscriptionState } from '../types/subscription';
+import React, { createContext, useContext, useState, useEffect, useRef, ReactNode } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { onAuthStateChanged, User } from 'firebase/auth';
+import { SubscriptionPlan, SubscriptionState, SubscriptionStatus } from '../types/subscription';
 import { auth } from '../utils/googleAuth';
-import { onAuthStateChanged } from 'firebase/auth';
+import { reportError } from '../utils/errorReporting';
 
 interface SubscriptionContextType {
   subscription: SubscriptionState;
@@ -13,79 +15,156 @@ interface SubscriptionContextType {
   openSubscriptionModal: () => void;
   closeSubscriptionModal: () => void;
   isModalOpen: boolean;
+  isSignedIn: boolean;
+  subscriptionLoading: boolean;
+  subscriptionError: string | null;
   googlePlayConfig: { configured: boolean; packageName: string };
 }
 
-const STORAGE_KEY = 'agricore_subscription_state_v3';
-const getSubscriptionStorageKey = (userId: string | null) =>
-  userId ? `${STORAGE_KEY}__${userId}` : `${STORAGE_KEY}__local_guest_v1`;
+interface LoadedSubscription {
+  subscription: SubscriptionState;
+  serverNow: string;
+}
 
-const createTrialSubscription = (): SubscriptionState => {
-  const now = new Date();
-  const trialEnd = new Date(now.getTime() + 14 * 24 * 60 * 60 * 1000);
-  return {
-    plan: 'trial',
-    status: 'trialing',
-    trialStartDate: now.toISOString(),
-    trialEndDate: trialEnd.toISOString(),
-    currentPeriodEnd: trialEnd.toISOString(),
-    autoRenew: true,
-  };
+const API_BASE_URL = (
+  import.meta.env.VITE_API_BASE_URL ||
+  (Capacitor.isNativePlatform() ? 'https://qklabs.us' : '')
+).replace(/\/$/, '');
+
+const freeSubscription: SubscriptionState = {
+  plan: 'free',
+  status: 'canceled',
+  trialStartDate: '',
+  trialEndDate: '',
+  currentPeriodEnd: '',
+  autoRenew: false,
+  billingVerified: false,
 };
 
-const readSubscription = (userId: string | null): SubscriptionState => {
-  try {
-    const saved = localStorage.getItem(getSubscriptionStorageKey(userId));
-    if (saved) {
-      const cached = JSON.parse(saved) as SubscriptionState;
-      if (cached.plan === 'trial' && cached.status === 'trialing') return cached;
-      if (cached.plan === 'free' && (cached.status === 'canceled' || cached.status === 'past_due')) return cached;
-    }
-  } catch (error) {
-    console.error('Failed to load subscription state:', error);
+const plans: SubscriptionPlan[] = [
+  'trial',
+  'free',
+  'basic',
+  'basic_qr',
+  'pro_unlimited',
+  'pro_unlimited_yearly',
+];
+const statuses: SubscriptionStatus[] = ['trialing', 'active', 'past_due', 'canceled'];
+
+function isSubscriptionState(value: unknown): value is SubscriptionState {
+  if (!value || typeof value !== 'object') return false;
+  const candidate = value as Record<string, unknown>;
+  return plans.includes(candidate.plan as SubscriptionPlan) &&
+    statuses.includes(candidate.status as SubscriptionStatus) &&
+    typeof candidate.trialStartDate === 'string' &&
+    typeof candidate.trialEndDate === 'string' &&
+    typeof candidate.currentPeriodEnd === 'string' &&
+    typeof candidate.autoRenew === 'boolean' &&
+    (candidate.billingVerified === undefined || typeof candidate.billingVerified === 'boolean');
+}
+
+async function loadSubscription(user: User): Promise<LoadedSubscription> {
+  const idToken = await user.getIdToken();
+  const response = await fetch(`${API_BASE_URL}/api/subscription/ensure-trial`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${idToken}`,
+      'Content-Type': 'application/json',
+    },
+  });
+  if (!response.ok) {
+    throw new Error(`Subscription service returned HTTP ${response.status}`);
   }
-  return createTrialSubscription();
-};
+
+  const result: unknown = await response.json();
+  if (!result || typeof result !== 'object' || !('subscription' in result) ||
+      !('serverNow' in result) || typeof result.serverNow !== 'string' ||
+      !Number.isFinite(Date.parse(result.serverNow)) ||
+      !isSubscriptionState(result.subscription)) {
+    throw new Error('Subscription service returned an invalid response');
+  }
+  return { subscription: result.subscription, serverNow: result.serverNow };
+}
 
 const SubscriptionContext = createContext<SubscriptionContextType | undefined>(undefined);
 
 export const SubscriptionProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const initialUserId = auth.currentUser?.uid ?? null;
-  const [userId, setUserId] = useState<string | null>(initialUserId);
-  const [authReady, setAuthReady] = useState(false);
-  const [subscription, setSubscription] = useState<SubscriptionState>(() => readSubscription(initialUserId));
-
-  useEffect(() => onAuthStateChanged(auth, (user) => {
-    const nextUserId = user?.uid ?? null;
-    if (userId !== nextUserId) {
-      setUserId(nextUserId);
-      setSubscription(readSubscription(nextUserId));
-    }
-    setAuthReady(true);
-  }), [userId]);
+  const [subscription, setSubscription] = useState<SubscriptionState>(freeSubscription);
+  const [isSignedIn, setIsSignedIn] = useState(Boolean(auth.currentUser));
+  const [subscriptionLoading, setSubscriptionLoading] = useState(Boolean(auth.currentUser));
+  const [subscriptionError, setSubscriptionError] = useState<string | null>(null);
+  const [nowMs, setNowMs] = useState(Date.now());
+  const [serverClock, setServerClock] = useState<{ serverNowMs: number; monotonicNow: number } | null>(null);
+  const requestId = useRef(0);
 
   useEffect(() => {
-    if (!authReady) return;
-    try {
-      localStorage.setItem(getSubscriptionStorageKey(userId), JSON.stringify(subscription));
-    } catch (e) {
-      console.error('Failed to persist subscription state:', e);
-    }
-  }, [authReady, subscription, userId]);
+    let active = true;
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      const currentRequestId = ++requestId.current;
+      setIsSignedIn(Boolean(user));
+      setSubscription(freeSubscription);
+      setSubscriptionError(null);
+      setServerClock(null);
+      setSubscriptionLoading(Boolean(user));
 
-  // Trial countdown
-  const nowMs = Date.now();
-  const trialEndMs = new Date(subscription.trialEndDate).getTime();
-  const trialDaysLeft = Math.max(0, Math.ceil((trialEndMs - nowMs) / (1000 * 60 * 60 * 24)));
+      if (!user) return;
 
-  const isTrialActive = subscription.status === 'trialing' && trialDaysLeft > 0;
-  const isActivePaid = subscription.status === 'active';
+      void loadSubscription(user)
+        .then((loadedSubscription) => {
+          if (active && requestId.current === currentRequestId) {
+            setSubscription(loadedSubscription.subscription);
+            const serverNowMs = Date.parse(loadedSubscription.serverNow);
+            const monotonicNow = performance.now();
+            setServerClock({ serverNowMs, monotonicNow });
+            setNowMs(serverNowMs);
+          }
+        })
+        .catch((error: unknown) => {
+          if (active && requestId.current === currentRequestId) {
+            console.error('Could not verify subscription status:', error);
+            reportError(error, 'database', 'load-subscription');
+            setSubscriptionError('Your trial status could not be verified. Please check your connection and try again.');
+          }
+        })
+        .finally(() => {
+          if (active && requestId.current === currentRequestId) {
+            setSubscriptionLoading(false);
+          }
+        });
+    });
 
-  // Pro status covers any active paid plan or active free trial
+    return () => {
+      active = false;
+      requestId.current++;
+      unsubscribe();
+    };
+  }, []);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setNowMs(serverClock
+        ? serverClock.serverNowMs + performance.now() - serverClock.monotonicNow
+        : Date.now());
+    }, 60_000);
+    return () => window.clearInterval(timer);
+  }, [serverClock]);
+
+  const trialEndMs = Date.parse(subscription.trialEndDate);
+  const trialDaysLeft = Number.isFinite(trialEndMs)
+    ? Math.max(0, Math.ceil((trialEndMs - nowMs) / (1000 * 60 * 60 * 24)))
+    : 0;
+  const isTrialActive =
+    subscription.plan === 'trial' &&
+    subscription.status === 'trialing' &&
+    trialDaysLeft > 0;
+  const isActivePaid =
+    subscription.billingVerified === true &&
+    subscription.status === 'active' &&
+    subscription.plan !== 'trial' &&
+    subscription.plan !== 'free';
   const isPro = isActivePaid || isTrialActive;
 
-  // QR Code access check: Trial, Basic + QR ($14.99/mo), or Pro Unlimited ($19.99/mo or yearly)
   const hasQRCodeAccess =
     isTrialActive ||
     (isActivePaid &&
@@ -93,7 +172,6 @@ export const SubscriptionProvider: React.FC<{ children: ReactNode }> = ({ childr
         subscription.plan === 'pro_unlimited' ||
         subscription.plan === 'pro_unlimited_yearly'));
 
-  // Maximum allowed animals based on active tier
   let maxAnimals = 10;
   if (isTrialActive || (
     isActivePaid &&
@@ -104,10 +182,8 @@ export const SubscriptionProvider: React.FC<{ children: ReactNode }> = ({ childr
     maxAnimals = 100;
   }
 
-  const canAddAnimal = (currentCount: number): boolean => {
-    if (maxAnimals === Infinity) return true;
-    return currentCount < maxAnimals;
-  };
+  const canAddAnimal = (currentCount: number): boolean =>
+    maxAnimals === Infinity || currentCount < maxAnimals;
 
   const googlePlayConfig = {
     configured: false,
@@ -126,6 +202,9 @@ export const SubscriptionProvider: React.FC<{ children: ReactNode }> = ({ childr
         openSubscriptionModal: () => setIsModalOpen(true),
         closeSubscriptionModal: () => setIsModalOpen(false),
         isModalOpen,
+        isSignedIn,
+        subscriptionLoading,
+        subscriptionError,
         googlePlayConfig,
       }}
     >

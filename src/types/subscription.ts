@@ -16,6 +16,7 @@ export interface SubscriptionState {
   currentPeriodEnd: string;
   googlePlayOrderId?: string;
   autoRenew: boolean;
+  billingVerified?: boolean;
 }
 
 export interface PricingPlanOption {

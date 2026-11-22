@@ -1,9 +1,11 @@
 const { initializeApp, getApps } = require('firebase-admin/app');
 const { getAuth } = require('firebase-admin/auth');
+const { getFirestore } = require('firebase-admin/firestore');
 const { GoogleGenAI, Type } = require('@google/genai');
 const { onRequest } = require('firebase-functions/v2/https');
 const { defineSecret } = require('firebase-functions/params');
 const express = require('express');
+const { ensureSubscription } = require('./subscription.cjs');
 
 const geminiApiKey = defineSecret('GEMINI_API_KEY');
 const projectId = process.env.GCLOUD_PROJECT || process.env.GCP_PROJECT;
@@ -52,6 +54,17 @@ async function requireFirebaseUser(req, res, next) {
 }
 
 app.use('/api', requireFirebaseUser);
+
+app.post('/api/subscription/ensure-trial', async (_req, res) => {
+  try {
+    const serverNow = new Date();
+    const subscription = await ensureSubscription(getFirestore(), res.locals.userId, serverNow);
+    return res.json({ subscription, serverNow: serverNow.toISOString() });
+  } catch (error) {
+    console.error('Unable to load subscription state:', error);
+    return res.status(500).json({ error: 'Subscription status could not be loaded' });
+  }
+});
 
 function getGeminiClient() {
   const apiKey = process.env.GEMINI_API_KEY;
