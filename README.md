@@ -43,6 +43,10 @@ For the Android Capacitor app, Firebase Authentication must also allow the local
 
 For safety, legacy unscoped local data and Firestore records without the matching `ownerId` are not automatically assigned to the first account that signs in. Export local data before upgrading, then import it while signed in to the intended account. Existing Firestore records already tagged with that account's Firebase user ID continue to sync.
 
+## Farm Branding and Installed Icons
+
+The farm name and icon are account settings and sync to signed-in devices. Uploaded logos are resized and compressed before syncing. The app header, browser tab icon, and web app manifest update when the settings change. Existing desktop shortcuts and browser-installed apps may need to be reinstalled to use the new name or icon. A native Android launcher icon is packaged into the app and cannot be changed per account from inside the app; changing that icon requires a new signed Android build.
+
 The installed Android app uses web assets bundled into its APK; deploying the website does not update an installed APK. After web or sync changes, run `npm run cap:build`, then build and distribute a new Android APK.
 
 Android release signing credentials are kept locally in `android/keystore.properties`, and the upload keystore belongs at `android/app/upload-keystore.jks`. Neither file is tracked by Git. To make a signed release, restore the upload keystore and create `android/keystore.properties` with `storeFile=app/upload-keystore.jks`, `storePassword`, `keyAlias`, and `keyPassword` values. Without these local files, release signing is not configured.

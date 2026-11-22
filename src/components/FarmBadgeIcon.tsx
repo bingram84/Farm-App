@@ -69,6 +69,17 @@ export const FarmBadgeIcon: React.FC<FarmBadgeIconProps> = ({
     );
   }
 
+  if (iconToUse.type === 'text') {
+    return (
+      <div
+        className={`${sizeClasses} bg-stone-950 text-emerald-400 border border-emerald-500/40 shadow-sm flex items-center justify-center font-bold font-mono select-none shrink-0 ${className}`}
+        title={`${nameToUse} Logo`}
+      >
+        {iconToUse.value.trim().slice(0, 4).toUpperCase() || nameToUse.slice(0, 3).toUpperCase()}
+      </div>
+    );
+  }
+
   // Default / Standard: Render official QK Labs precision hexagon logo!
   return (
     <div

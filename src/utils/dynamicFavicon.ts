@@ -28,6 +28,8 @@ const PRESET_EMBLEMS: Record<string, string> = {
   Mountain: '⛰️'
 };
 
+let activeManifestUrl: string | null = null;
+
 export function updateDynamicFavicon(
   farmName: string,
   iconConfig: FarmIconConfig = { type: 'text', value: 'QK' }
@@ -44,7 +46,14 @@ export function updateDynamicFavicon(
   updateMetaTag('og:title', `${displayName} — Farm Operations & Management`, 'property');
   updateMetaTag('og:description', `${displayName} — Livestock pedigree, rotational grazing, harvest yields, and veterinary records.`, 'property');
 
-  // 3. Render Dynamic High-Res Favicon & PWA Icon Canvas (256x256)
+  // Custom image URLs can be used directly, avoiding canvas CORS failures.
+  if (iconConfig.type === 'image' && iconConfig.value) {
+    applyFaviconUrl(iconConfig.value);
+    updateDynamicManifest(displayName, iconConfig.value);
+    return;
+  }
+
+  // 3. Render Dynamic Favicon & PWA Icon Canvas (256x256)
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 256;
@@ -62,37 +71,6 @@ export function updateDynamicFavicon(
   ctx.lineWidth = 10;
   ctx.stroke();
 
-  const imageSource = (iconConfig.type === 'image' && iconConfig.value)
-    ? iconConfig.value
-    : (iconConfig.type === 'text' && (iconConfig.value === 'QK' || !iconConfig.value))
-    ? '/assets/aistudio/qklabs-logo-precision-hex-1024px__1__5b1b9ea4.png'
-    : null;
-
-  if (imageSource) {
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => {
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(128, 128, 110, 0, Math.PI * 2);
-      ctx.clip();
-      ctx.drawImage(img, 18, 18, 220, 220);
-      ctx.restore();
-
-      const dataUrl = canvas.toDataURL('image/png');
-      applyFaviconUrl(dataUrl);
-      updateDynamicManifest(displayName, dataUrl);
-    };
-    img.onerror = () => {
-      drawTextFavicon(ctx, displayName);
-      const dataUrl = canvas.toDataURL('image/png');
-      applyFaviconUrl(dataUrl);
-      updateDynamicManifest(displayName, dataUrl);
-    };
-    img.src = imageSource;
-    return;
-  }
-
   if (iconConfig.type === 'preset' && PRESET_EMBLEMS[iconConfig.value]) {
     const emoji = PRESET_EMBLEMS[iconConfig.value];
     ctx.font = '120px serif';
@@ -107,7 +85,7 @@ export function updateDynamicFavicon(
   }
 
   // Draw Initials / Custom Text
-  const textValue = (iconConfig.value || displayName).substring(0, 3).toUpperCase();
+  const textValue = (iconConfig.value || displayName).trim().substring(0, 4).toUpperCase();
   drawTextFavicon(ctx, textValue);
   const dataUrl = canvas.toDataURL('image/png');
   applyFaviconUrl(dataUrl);
@@ -142,7 +120,9 @@ function applyFaviconUrl(dataUrl: string) {
     link.rel = 'shortcut icon';
     head.appendChild(link);
   }
-  link.type = 'image/png';
+  const imageType = /^data:(image\/[a-z0-9.+-]+);/i.exec(dataUrl)?.[1];
+  if (imageType) link.type = imageType;
+  else link.removeAttribute('type');
   link.href = dataUrl;
 
   // Update Apple Touch Icon for iOS Safari & Home Screen Shortcuts
@@ -152,6 +132,8 @@ function applyFaviconUrl(dataUrl: string) {
     appleLink.rel = 'apple-touch-icon';
     head.appendChild(appleLink);
   }
+  if (imageType) appleLink.type = imageType;
+  else appleLink.removeAttribute('type');
   appleLink.href = dataUrl;
 }
 
@@ -159,7 +141,7 @@ function applyFaviconUrl(dataUrl: string) {
  * Dynamically updates or replaces the Web App Manifest blob URL
  * so PWA install prompts & desktop app shortcuts inherit the user's custom Farm Name & Logo!
  */
-function updateDynamicManifest(displayName: string, iconDataUrl: string) {
+function updateDynamicManifest(displayName: string, iconUrl: string) {
   try {
     const dynamicManifest = {
       id: '/',
@@ -184,15 +166,15 @@ function updateDynamicManifest(displayName: string, iconDataUrl: string) {
       ],
       icons: [
         {
-          src: iconDataUrl,
+          src: iconUrl,
           sizes: '256x256',
-          type: 'image/png',
+          type: /^data:(image\/[a-z0-9.+-]+);/i.exec(iconUrl)?.[1],
           purpose: 'any'
         },
         {
-          src: iconDataUrl,
+          src: iconUrl,
           sizes: '256x256',
-          type: 'image/png',
+          type: /^data:(image\/[a-z0-9.+-]+);/i.exec(iconUrl)?.[1],
           purpose: 'maskable'
         }
       ]
@@ -202,10 +184,15 @@ function updateDynamicManifest(displayName: string, iconDataUrl: string) {
     const blob = new Blob([stringified], { type: 'application/manifest+json' });
     const manifestBlobUrl = URL.createObjectURL(blob);
 
-    const manifestLinks = document.querySelectorAll("link[rel='manifest']");
-    manifestLinks.forEach(link => {
-      (link as HTMLLinkElement).href = manifestBlobUrl;
-    });
+    let manifestLink = document.querySelector<HTMLLinkElement>("link[rel='manifest']");
+    if (!manifestLink) {
+      manifestLink = document.createElement('link');
+      manifestLink.rel = 'manifest';
+      document.head.appendChild(manifestLink);
+    }
+    manifestLink.href = manifestBlobUrl;
+    if (activeManifestUrl) URL.revokeObjectURL(activeManifestUrl);
+    activeManifestUrl = manifestBlobUrl;
   } catch (err) {
     console.warn('Could not update dynamic Web App Manifest:', err);
   }

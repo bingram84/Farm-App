@@ -35,7 +35,60 @@ import { useSubscription } from '../context/SubscriptionContext';
 import { ActiveTab } from '../types/farm';
 import { FarmBadgeIcon } from './FarmBadgeIcon';
 import { FarmIconData } from '../context/FarmContext';
+import { reportError } from '../utils/errorReporting';
 export type { ActiveTab };
+
+const MAX_FARM_ICON_DATA_URL_LENGTH = 600 * 1024;
+
+const compressFarmIcon = async (file: File): Promise<string> => {
+  if (!file.type.startsWith('image/')) {
+    throw new Error('Choose an image file to use as the farm icon.');
+  }
+  if (file.size > 12 * 1024 * 1024) {
+    throw new Error('The image is too large to process. Choose an image under 12 MB.');
+  }
+
+  const imageUrl = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    await new Promise<void>((resolve, reject) => {
+      image.onload = () => resolve();
+      image.onerror = () => reject(new Error('The selected image could not be opened.'));
+      image.src = imageUrl;
+    });
+
+    for (const size of [512, 384, 256]) {
+      const scale = Math.min(1, size / Math.max(image.naturalWidth, image.naturalHeight));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+      const context = canvas.getContext('2d');
+      if (!context) throw new Error('Image processing is unavailable in this browser.');
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+
+      for (const quality of [0.85, 0.7, 0.55]) {
+        const blob = await new Promise<Blob | null>((resolve) => {
+          canvas.toBlob(resolve, 'image/webp', quality);
+        });
+        if (!blob) continue;
+
+        const dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => typeof reader.result === 'string'
+            ? resolve(reader.result)
+            : reject(new Error('The selected image could not be processed.'));
+          reader.onerror = () => reject(new Error('The selected image could not be processed.'));
+          reader.readAsDataURL(blob);
+        });
+        if (dataUrl.length <= MAX_FARM_ICON_DATA_URL_LENGTH) return dataUrl;
+      }
+    }
+
+    throw new Error('This image could not be compressed enough to sync. Choose a smaller image.');
+  } finally {
+    URL.revokeObjectURL(imageUrl);
+  }
+};
 
 interface NavigationProps {
   activeTab: ActiveTab;
@@ -79,6 +132,7 @@ export const Navigation: React.FC<NavigationProps> = ({
   const [isRenameModalOpen, setIsRenameModalOpen] = useState(false);
   const [tempFarmName, setTempFarmName] = useState(farmName);
   const [tempFarmIcon, setTempFarmIcon] = useState<FarmIconData>(farmIcon);
+  const [iconUploadError, setIconUploadError] = useState<string | null>(null);
 
   const menuRef = React.useRef<HTMLDivElement>(null);
   const navDropdownRef = React.useRef<HTMLDivElement>(null);
@@ -98,6 +152,16 @@ export const Navigation: React.FC<NavigationProps> = ({
 
   const handleSaveFarmName = (e: React.FormEvent) => {
     e.preventDefault();
+    if (tempFarmIcon.type === 'image' && tempFarmIcon.value && !/^data:image\/[a-z0-9.+-]+;base64,/i.test(tempFarmIcon.value)) {
+      try {
+        if (new URL(tempFarmIcon.value).protocol !== 'https:') {
+          throw new Error('Use an HTTPS image URL or upload an image file.');
+        }
+      } catch {
+        setIconUploadError('Enter a valid HTTPS image URL or upload an image file.');
+        return;
+      }
+    }
     if (tempFarmName.trim()) {
       setFarmName(tempFarmName.trim());
       setFarmIcon(tempFarmIcon);
@@ -197,6 +261,8 @@ export const Navigation: React.FC<NavigationProps> = ({
             <button 
               onClick={() => {
                 setTempFarmName(farmName);
+                setTempFarmIcon(farmIcon);
+                setIconUploadError(null);
                 setIsRenameModalOpen(true);
               }}
               className="flex items-center gap-2 max-w-full group focus:outline-none p-1 rounded-xl hover:bg-stone-850 transition-colors text-left"
@@ -540,10 +606,15 @@ export const Navigation: React.FC<NavigationProps> = ({
         </div>
       </div>
 
-      {/* Farm Name Customization Floating Centered Modal */}
-      {isRenameModalOpen && (
-        <div className="fixed inset-0 z-[100] overflow-y-auto bg-stone-900/75 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in duration-150">
-          <div className="relative my-auto bg-white rounded-2xl shadow-2xl border border-stone-200 w-full max-w-lg max-h-[90vh] overflow-y-auto animate-in zoom-in-95 duration-150">
+      <CenteredOverlay
+        isOpen={isRenameModalOpen}
+        onClose={() => setIsRenameModalOpen(false)}
+        ariaLabel="Edit farm name and icon"
+        layerClassName="bg-stone-900/75 backdrop-blur-md"
+        panelClassName="relative max-w-lg max-h-[calc(100dvh-2rem)] overflow-y-auto bg-white rounded-2xl shadow-2xl border border-stone-200 animate-in zoom-in-95 duration-150"
+      >
+        {isRenameModalOpen && (
+          <div>
             
             {/* Header */}
             <div className="p-4 sm:p-5 border-b border-stone-200 bg-gradient-to-r from-purple-950 to-stone-900 text-white flex items-center justify-between">
@@ -669,9 +740,13 @@ export const Navigation: React.FC<NavigationProps> = ({
                 {tempFarmIcon.type === 'image' && (
                   <div className="space-y-2">
                     <input
-                      type="url"
-                      value={tempFarmIcon.value}
-                      onChange={(e) => setTempFarmIcon({ type: 'image', value: e.target.value })}
+                      type="text"
+                      inputMode="url"
+                      value={tempFarmIcon.value.startsWith('data:image/') ? '' : tempFarmIcon.value}
+                      onChange={(e) => {
+                        setIconUploadError(null);
+                        setTempFarmIcon({ type: 'image', value: e.target.value });
+                      }}
                       placeholder="Paste image URL (https://example.com/logo.png)..."
                       className="w-full px-3.5 py-2 bg-stone-50 border border-stone-300 rounded-xl text-xs font-mono focus:outline-none focus:ring-2 focus:ring-purple-900"
                     />
@@ -682,23 +757,30 @@ export const Navigation: React.FC<NavigationProps> = ({
                           type="file"
                           accept="image/*"
                           className="hidden"
-                          onChange={(e) => {
+                          onChange={async (e) => {
+                            const input = e.currentTarget;
                             const file = e.target.files?.[0];
                             if (file) {
-                              const reader = new FileReader();
-                              reader.onload = (ev) => {
-                                const dataUrl = ev.target?.result as string;
-                                if (dataUrl) {
-                                  setTempFarmIcon({ type: 'image', value: dataUrl });
-                                }
-                              };
-                              reader.readAsDataURL(file);
+                              setIconUploadError(null);
+                              try {
+                                const value = await compressFarmIcon(file);
+                                setTempFarmIcon({ type: 'image', value });
+                              } catch (error) {
+                                const message = error instanceof Error ? error.message : 'The selected image could not be processed.';
+                                setIconUploadError(message);
+                                reportError(error, 'storage', 'process-farm-icon');
+                              } finally {
+                                input.value = '';
+                              }
                             }
                           }}
                         />
                       </label>
                       <span className="text-[10px] text-stone-400">PNG, SVG, or JPG format</span>
                     </div>
+                    {iconUploadError && (
+                      <p role="alert" className="text-xs text-rose-700">{iconUploadError}</p>
+                    )}
                   </div>
                 )}
               </div>
@@ -721,6 +803,9 @@ export const Navigation: React.FC<NavigationProps> = ({
                     Tab Icon Sync
                   </span>
                 </div>
+                <p className="text-[11px] leading-relaxed text-stone-500">
+                  The in-app and browser-tab icon update immediately. Existing Android launcher icons are part of the installed app and require a rebuilt app; desktop and browser-installed shortcuts may need to be reinstalled to pick up icon or name changes.
+                </p>
 
               </div>
 
@@ -743,8 +828,8 @@ export const Navigation: React.FC<NavigationProps> = ({
             </form>
 
           </div>
-        </div>
-      )}
+        )}
+      </CenteredOverlay>
 
     </header>
   );
