@@ -5,18 +5,25 @@ import { onAuthStateChanged, User } from 'firebase/auth';
 import { SubscriptionPlan, SubscriptionState, SubscriptionStatus } from '../types/subscription';
 import { auth } from '../utils/googleAuth';
 import { reportError } from '../utils/errorReporting';
-import { GooglePlayBilling, GooglePlayProduct, GooglePlayPurchase } from '../utils/googlePlayBilling';
+import {
+  GOOGLE_PLAY_LIFETIME_PRODUCT_ID,
+  GooglePlayBilling,
+  GooglePlayProduct,
+  GooglePlayPurchase,
+} from '../utils/googlePlayBilling';
 
 interface GooglePlayConfig {
   configured: boolean;
   packageName: string;
-  productId: string;
+  productIds: string[];
+  lifetimeProductId: string;
   basePlanIds: string[];
 }
 
 interface SubscriptionContextType {
   subscription: SubscriptionState;
   isPro: boolean;
+  isLifetimeAccess: boolean;
   hasQRCodeAccess: boolean;
   maxAnimals: number;
   trialDaysLeft: number;
@@ -57,9 +64,17 @@ const freeSubscription: SubscriptionState = {
 const unavailableGooglePlayConfig: GooglePlayConfig = {
   configured: false,
   packageName: 'com.qkfarm.managment',
-  productId: 'qk_farm_subscription',
+  productIds: [],
+  lifetimeProductId: GOOGLE_PLAY_LIFETIME_PRODUCT_ID,
   basePlanIds: [],
 };
+
+const knownProductIds = [
+  'qk_basic_monthly',
+  'qk_basic_qr_monthly',
+  'qk_pro_unlimited_monthly',
+  'qk_pro_unlimited_yearly',
+];
 
 const knownBasePlanIds = [
   'basic-monthly',
@@ -67,6 +82,14 @@ const knownBasePlanIds = [
   'pro-unlimited-monthly',
   'pro-unlimited-yearly',
 ];
+
+function isExactStringArray(value: unknown, expected: string[], isRequired: boolean): value is string[] {
+  if (!Array.isArray(value)) return false;
+  if (!isRequired) return value.length === 0;
+  return value.length === expected.length &&
+    value.every((id) => typeof id === 'string' && expected.includes(id)) &&
+    expected.every((id) => value.includes(id));
+}
 
 const plans: SubscriptionPlan[] = [
   'trial',
@@ -87,7 +110,8 @@ function isSubscriptionState(value: unknown): value is SubscriptionState {
     typeof candidate.trialEndDate === 'string' &&
     typeof candidate.currentPeriodEnd === 'string' &&
     typeof candidate.autoRenew === 'boolean' &&
-    (candidate.billingVerified === undefined || typeof candidate.billingVerified === 'boolean');
+    (candidate.billingVerified === undefined || typeof candidate.billingVerified === 'boolean') &&
+    (candidate.lifetimeAccess === undefined || typeof candidate.lifetimeAccess === 'boolean');
 }
 
 async function loadSubscription(user: User): Promise<LoadedSubscription> {
@@ -126,26 +150,34 @@ async function loadGooglePlayConfig(user: User): Promise<GooglePlayConfig> {
   const result: unknown = await response.json();
   if (!result || typeof result !== 'object') throw new Error('Google Play service returned an invalid response');
   const candidate = result as Record<string, unknown>;
+  const configured = candidate.configured;
+  const productIds = candidate.productIds;
+  const basePlanIds = candidate.basePlanIds;
   if (
-    typeof candidate.configured !== 'boolean' ||
+    typeof configured !== 'boolean' ||
     typeof candidate.packageName !== 'string' ||
-    typeof candidate.productId !== 'string' ||
-    !Array.isArray(candidate.basePlanIds) ||
-    !candidate.basePlanIds.every((id) => typeof id === 'string' && knownBasePlanIds.includes(id))
+    !isExactStringArray(productIds, knownProductIds, configured) ||
+    (candidate.lifetimeProductId !== undefined &&
+      candidate.lifetimeProductId !== GOOGLE_PLAY_LIFETIME_PRODUCT_ID) ||
+    !isExactStringArray(basePlanIds, knownBasePlanIds, configured)
   ) {
     throw new Error('Google Play service returned an invalid configuration');
   }
   return {
-    configured: candidate.configured,
+    configured,
     packageName: candidate.packageName,
-    productId: candidate.productId,
-    basePlanIds: candidate.basePlanIds,
+    productIds,
+    lifetimeProductId: GOOGLE_PLAY_LIFETIME_PRODUCT_ID,
+    basePlanIds,
   };
 }
 
 async function verifyGooglePlayPurchase(user: User, purchase: GooglePlayPurchase): Promise<LoadedSubscription> {
   const idToken = await user.getIdToken();
-  const response = await fetch(`${API_BASE_URL}/api/google-play/verify-subscription`, {
+  const endpoint = purchase.productId === GOOGLE_PLAY_LIFETIME_PRODUCT_ID
+    ? 'verify-lifetime'
+    : 'verify-subscription';
+  const response = await fetch(`${API_BASE_URL}/api/google-play/${endpoint}`, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${idToken}`,
@@ -317,9 +349,11 @@ export const SubscriptionProvider: React.FC<{ children: ReactNode }> = ({ childr
     paidPeriodEndMs > nowMs &&
     subscription.plan !== 'trial' &&
     subscription.plan !== 'free';
-  const isPro = isActivePaid || isTrialActive;
+  const isLifetimeAccess = subscription.lifetimeAccess === true;
+  const isPro = isActivePaid || isTrialActive || isLifetimeAccess;
 
   const hasQRCodeAccess =
+    isLifetimeAccess ||
     isTrialActive ||
     (isActivePaid &&
       (subscription.plan === 'basic_qr' ||
@@ -327,7 +361,7 @@ export const SubscriptionProvider: React.FC<{ children: ReactNode }> = ({ childr
         subscription.plan === 'pro_unlimited_yearly'));
 
   let maxAnimals = 10;
-  if (isTrialActive || (
+  if (isLifetimeAccess || isTrialActive || (
     isActivePaid &&
     (subscription.plan === 'pro_unlimited' || subscription.plan === 'pro_unlimited_yearly')
   )) {
@@ -345,6 +379,7 @@ export const SubscriptionProvider: React.FC<{ children: ReactNode }> = ({ childr
     try {
       const user = auth.currentUser;
       if (!user) throw new Error('Sign in with Google before purchasing a subscription.');
+      if (isLifetimeAccess) throw new Error('Lifetime access is already active on this account.');
       if (!googlePlayConfig.configured) throw new Error('Google Play purchases are not configured yet.');
       if (Capacitor.getPlatform() !== 'android' || !Capacitor.isPluginAvailable('GooglePlayBilling')) {
         throw new Error('Subscriptions can only be purchased in the Android app.');
@@ -398,6 +433,7 @@ export const SubscriptionProvider: React.FC<{ children: ReactNode }> = ({ childr
       value={{
         subscription,
         isPro,
+        isLifetimeAccess,
         hasQRCodeAccess,
         maxAnimals,
         trialDaysLeft,

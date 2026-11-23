@@ -123,7 +123,7 @@ export const Navigation: React.FC<NavigationProps> = ({
   onOpenGoogleCalendar
 }) => {
   const { farmName, setFarmName, farmIcon, setFarmIcon } = useFarm();
-  const { openSubscriptionModal, subscription, trialDaysLeft } = useSubscription();
+  const { openSubscriptionModal, subscription, trialDaysLeft, isLifetimeAccess } = useSubscription();
   const [actionMenuOpen, setActionMenuOpen] = React.useState(false);
   const [navDropdownOpen, setNavDropdownOpen] = React.useState(false);
   const [isRenameModalOpen, setIsRenameModalOpen] = useState(false);
@@ -288,19 +288,23 @@ export const Navigation: React.FC<NavigationProps> = ({
             {/* Google Play Subscription Button */}
             <button
               onClick={openSubscriptionModal}
-              title="Manage Google Play Farm Subscription ($9.99, $14.99, $19.99/mo)"
+              title="Manage Google Play plans or lifetime access"
               className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-black text-stone-950 bg-gradient-to-r from-emerald-400 via-teal-300 to-cyan-400 hover:from-emerald-300 hover:to-cyan-300 border border-emerald-400 rounded-lg transition-all shadow-sm active:scale-95 shrink-0 whitespace-nowrap"
             >
               <Crown className="w-3.5 h-3.5 text-stone-950 fill-stone-950 shrink-0" />
               <span className="hidden sm:inline">
-                {subscription.status === 'active' 
-                  ? (subscription.plan === 'pro_unlimited' || subscription.plan === 'pro_unlimited_yearly' ? 'Pro Plan ($19.99)' : subscription.plan === 'basic_qr' ? 'Basic+QR ($14.99)' : 'Basic ($9.99)')
-                  : 'Plans from $9.99'}
+                {isLifetimeAccess
+                  ? 'Lifetime Access'
+                  : subscription.status === 'active'
+                    ? (subscription.plan === 'pro_unlimited' || subscription.plan === 'pro_unlimited_yearly' ? 'Pro Plan ($19.99)' : subscription.plan === 'basic_qr' ? 'Basic+QR ($14.99)' : 'Basic ($9.99)')
+                    : 'Plans from $9.99'}
               </span>
               <span className="sm:hidden font-mono">
-                {subscription.status === 'active'
-                  ? (subscription.plan === 'pro_unlimited' || subscription.plan === 'pro_unlimited_yearly' ? '$19.99' : subscription.plan === 'basic_qr' ? '$14.99' : '$9.99')
-                  : '$9.99'}
+                {isLifetimeAccess
+                  ? 'Lifetime'
+                  : subscription.status === 'active'
+                    ? (subscription.plan === 'pro_unlimited' || subscription.plan === 'pro_unlimited_yearly' ? '$19.99' : subscription.plan === 'basic_qr' ? '$14.99' : '$9.99')
+                    : '$9.99'}
               </span>
             </button>
             

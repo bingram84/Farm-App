@@ -25,6 +25,7 @@ export const SubscriptionModal: React.FC = () => {
     hasQRCodeAccess,
     maxAnimals,
     isSignedIn,
+    isLifetimeAccess,
     subscriptionLoading,
     subscriptionError,
     googlePlayProducts,
@@ -43,7 +44,7 @@ export const SubscriptionModal: React.FC = () => {
     subscription.plan === 'trial' &&
     subscription.status === 'trialing' &&
     trialDaysLeft > 0;
-  const purchasesLocked = hasCurrentPlaySubscription || trialActive;
+  const purchasesLocked = isLifetimeAccess || hasCurrentPlaySubscription || trialActive;
 
   const handlePurchase = async (basePlanId: string) => {
     try {
@@ -61,6 +62,7 @@ export const SubscriptionModal: React.FC = () => {
   };
 
   const purchaseButtonLabel = (basePlanId: string, plan: SubscriptionPlan) => {
+    if (isLifetimeAccess) return 'Lifetime access active';
     if (subscription.plan === plan) {
       return subscription.status === 'canceled' ? 'Canceled · access until expiry' : 'Current Plan Active';
     }
@@ -128,7 +130,11 @@ export const SubscriptionModal: React.FC = () => {
               <Crown className="w-4 h-4 text-emerald-400 shrink-0" />
               <span className="font-semibold text-stone-200">
                 Active Plan: <strong className="text-emerald-400">
-                  {subscriptionLoading ? 'Checking subscription...' : getPlanDisplayName(subscription.plan)}
+                  {subscriptionLoading
+                    ? 'Checking subscription...'
+                    : isLifetimeAccess
+                      ? 'Lifetime Access'
+                      : getPlanDisplayName(subscription.plan)}
                 </strong>
               </span>
               {subscription.googlePlayOrderId && (
@@ -164,7 +170,7 @@ export const SubscriptionModal: React.FC = () => {
 
           {!googlePlayConfig.configured && (
             <div role="status" className="rounded-xl border border-amber-500/30 bg-amber-950/30 p-4 text-xs text-amber-200">
-              Google Play purchase verification is not configured, so paid-plan purchases are disabled. Google Play purchases can only be started in the Android app; after server verification, the same Google account can use that plan in this Windows app.
+              Google Play purchase verification is not configured, so subscriptions and lifetime promo codes cannot be processed yet. Google Play purchases can only be started or redeemed in the Android app; after server verification, access follows the signed-in account across devices.
             </div>
           )}
 
@@ -173,7 +179,7 @@ export const SubscriptionModal: React.FC = () => {
               This account already has a Google Play subscription. Manage or change it in{' '}
               <a
                 className="font-bold underline"
-                href="https://play.google.com/store/account/subscriptions?sku=qk_farm_subscription&package=com.qkfarm.managment"
+                href="https://play.google.com/store/account/subscriptions?package=com.qkfarm.managment"
                 target="_blank"
                 rel="noreferrer"
               >
@@ -182,6 +188,30 @@ export const SubscriptionModal: React.FC = () => {
               . Access continues through the current billing period if canceled.
             </div>
           )}
+
+          {isLifetimeAccess && (
+            <div role="status" className="rounded-xl border border-emerald-500/30 bg-emerald-950/30 p-4 text-xs text-emerald-200">
+              Lifetime access is active for this signed-in account and follows it across devices.
+            </div>
+          )}
+
+          {!isLifetimeAccess &&
+            googlePlayConfig.configured &&
+            Capacitor.getPlatform() === 'android' &&
+            isSignedIn && (
+              <div role="status" className="rounded-xl border border-sky-500/30 bg-sky-950/30 p-4 text-xs text-sky-200">
+                Have a lifetime access code? Redeem it in the{' '}
+                <a
+                  className="font-bold underline"
+                  href="https://play.google.com/redeem"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Google Play Store
+                </a>
+                , then reopen the app while signed in to the account that should receive access.
+              </div>
+            )}
 
           {/* Current Usage Metrics */}
           <div className="bg-[#12161f] p-4 rounded-2xl border border-stone-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
@@ -409,7 +439,7 @@ export const SubscriptionModal: React.FC = () => {
           <div className="bg-[#12161f] p-4 rounded-2xl border border-stone-800 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-stone-300">
             <div className="flex items-center gap-2">
               <ShieldCheck className="w-5 h-5 text-emerald-400 shrink-0" />
-              <span>Purchases will use <strong>Google Play Billing</strong> on Android. Sign in with the same Google account to share a verified subscription with Windows.</span>
+              <span>Purchases and lifetime promo codes use <strong>Google Play</strong> on Android. Sign in with the same app account to share verified access with Windows.</span>
             </div>
 
           </div>

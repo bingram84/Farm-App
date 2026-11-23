@@ -27,8 +27,18 @@ import java.util.function.Consumer;
 
 @CapacitorPlugin(name = "GooglePlayBilling")
 public class GooglePlayBillingPlugin extends Plugin {
-    private static final String SUBSCRIPTION_ID = "qk_farm_subscription";
-    private static final List<String> BASE_PLAN_IDS = Arrays.asList(
+    private static final String BASIC_MONTHLY_PRODUCT_ID = "qk_basic_monthly";
+    private static final String BASIC_QR_MONTHLY_PRODUCT_ID = "qk_basic_qr_monthly";
+    private static final String PRO_MONTHLY_PRODUCT_ID = "qk_pro_unlimited_monthly";
+    private static final String PRO_YEARLY_PRODUCT_ID = "qk_pro_unlimited_yearly";
+    private static final String LIFETIME_PRODUCT_ID = "qk_farm_lifetime_access";
+    private static final List<String> SUBSCRIPTION_PRODUCT_IDS = Arrays.asList(
+        BASIC_MONTHLY_PRODUCT_ID,
+        BASIC_QR_MONTHLY_PRODUCT_ID,
+        PRO_MONTHLY_PRODUCT_ID,
+        PRO_YEARLY_PRODUCT_ID
+    );
+    private static final List<String> PLAN_IDS = Arrays.asList(
         "basic-monthly",
         "basic-qr-monthly",
         "pro-unlimited-monthly",
@@ -62,13 +72,15 @@ public class GooglePlayBillingPlugin extends Plugin {
     public void getProducts(PluginCall call) {
         withBillingConnection(call, (connected) -> {
             if (!connected) return;
+            List<QueryProductDetailsParams.Product> products = new ArrayList<>();
+            for (String productId : SUBSCRIPTION_PRODUCT_IDS) {
+                products.add(QueryProductDetailsParams.Product.newBuilder()
+                    .setProductId(productId)
+                    .setProductType(BillingClient.ProductType.SUBS)
+                    .build());
+            }
             QueryProductDetailsParams params = QueryProductDetailsParams.newBuilder()
-                .setProductList(Collections.singletonList(
-                    QueryProductDetailsParams.Product.newBuilder()
-                        .setProductId(SUBSCRIPTION_ID)
-                        .setProductType(BillingClient.ProductType.SUBS)
-                        .build()
-                ))
+                .setProductList(products)
                 .build();
             billingClient.queryProductDetailsAsync(params, (result, detailsResult) -> {
                 if (result.getResponseCode() != BillingClient.BillingResponseCode.OK) {
@@ -86,8 +98,11 @@ public class GooglePlayBillingPlugin extends Plugin {
         String basePlanId = call.getString("basePlanId");
         String offerToken = call.getString("offerToken");
         String firebaseUid = call.getString("firebaseUid");
-        if (!SUBSCRIPTION_ID.equals(productId) ||
-            !BASE_PLAN_IDS.contains(basePlanId) ||
+        String expectedProductId = productIdFor(basePlanId);
+        String playBasePlanId = playBasePlanIdFor(basePlanId);
+        if (expectedProductId == null ||
+            !expectedProductId.equals(productId) ||
+            playBasePlanId == null ||
             offerToken == null ||
             firebaseUid == null ||
             firebaseUid.isEmpty()) {
@@ -100,7 +115,7 @@ public class GooglePlayBillingPlugin extends Plugin {
             QueryProductDetailsParams params = QueryProductDetailsParams.newBuilder()
                 .setProductList(Collections.singletonList(
                     QueryProductDetailsParams.Product.newBuilder()
-                        .setProductId(SUBSCRIPTION_ID)
+                        .setProductId(productId)
                         .setProductType(BillingClient.ProductType.SUBS)
                         .build()
                 ))
@@ -110,8 +125,8 @@ public class GooglePlayBillingPlugin extends Plugin {
                     call.reject("Google Play could not load this subscription");
                     return;
                 }
-                ProductDetails details = findProduct(detailsResult, SUBSCRIPTION_ID);
-                ProductDetails.SubscriptionOfferDetails offer = findBasePlanOffer(details, basePlanId);
+                ProductDetails details = findProduct(detailsResult, productId);
+                ProductDetails.SubscriptionOfferDetails offer = findBasePlanOffer(details, playBasePlanId);
                 if (offer == null || !offer.getOfferToken().equals(offerToken)) {
                     call.reject("This subscription offer is no longer available. Refresh and try again.");
                     return;
@@ -161,7 +176,19 @@ public class GooglePlayBillingPlugin extends Plugin {
                     call.reject("Google Play could not restore subscriptions");
                     return;
                 }
-                call.resolve(toPurchaseResponse(purchases));
+                QueryPurchasesParams inAppParams = QueryPurchasesParams.newBuilder()
+                    .setProductType(BillingClient.ProductType.INAPP)
+                    .build();
+                billingClient.queryPurchasesAsync(inAppParams, (inAppResult, inAppPurchases) -> {
+                    if (inAppResult.getResponseCode() != BillingClient.BillingResponseCode.OK) {
+                        call.reject("Google Play could not restore lifetime purchases");
+                        return;
+                    }
+                    List<Purchase> allPurchases = new ArrayList<>();
+                    if (purchases != null) allPurchases.addAll(purchases);
+                    if (inAppPurchases != null) allPurchases.addAll(inAppPurchases);
+                    call.resolve(toPurchaseResponse(allPurchases));
+                });
             });
         });
     }
@@ -214,15 +241,18 @@ public class GooglePlayBillingPlugin extends Plugin {
         JSArray products = new JSArray();
         for (ProductDetails details : result.getProductDetailsList()) {
             if (details.getSubscriptionOfferDetails() == null) continue;
+            String planId = planIdFor(details.getProductId());
+            if (planId == null) continue;
+            String expectedPlayBasePlanId = playBasePlanIdFor(planId);
             for (ProductDetails.SubscriptionOfferDetails offer : details.getSubscriptionOfferDetails()) {
-                if (!BASE_PLAN_IDS.contains(offer.getBasePlanId()) || offer.getOfferId() != null) continue;
+                if (!expectedPlayBasePlanId.equals(offer.getBasePlanId()) || offer.getOfferId() != null) continue;
                 List<ProductDetails.PricingPhase> phases =
                     offer.getPricingPhases().getPricingPhaseList();
                 if (phases.isEmpty()) continue;
                 ProductDetails.PricingPhase recurringPhase = phases.get(phases.size() - 1);
                 JSObject product = new JSObject();
                 product.put("productId", details.getProductId());
-                product.put("basePlanId", offer.getBasePlanId());
+                product.put("basePlanId", planId);
                 product.put("title", details.getTitle());
                 product.put("description", details.getDescription());
                 product.put("formattedPrice", recurringPhase.getFormattedPrice());
@@ -252,11 +282,33 @@ public class GooglePlayBillingPlugin extends Plugin {
         return null;
     }
 
+    private String productIdFor(String planId) {
+        if ("basic-monthly".equals(planId)) return BASIC_MONTHLY_PRODUCT_ID;
+        if ("basic-qr-monthly".equals(planId)) return BASIC_QR_MONTHLY_PRODUCT_ID;
+        if ("pro-unlimited-monthly".equals(planId)) return PRO_MONTHLY_PRODUCT_ID;
+        if ("pro-unlimited-yearly".equals(planId)) return PRO_YEARLY_PRODUCT_ID;
+        return null;
+    }
+
+    private String planIdFor(String productId) {
+        if (BASIC_MONTHLY_PRODUCT_ID.equals(productId)) return "basic-monthly";
+        if (BASIC_QR_MONTHLY_PRODUCT_ID.equals(productId)) return "basic-qr-monthly";
+        if (PRO_MONTHLY_PRODUCT_ID.equals(productId)) return "pro-unlimited-monthly";
+        if (PRO_YEARLY_PRODUCT_ID.equals(productId)) return "pro-unlimited-yearly";
+        return null;
+    }
+
+    private String playBasePlanIdFor(String planId) {
+        if ("pro-unlimited-yearly".equals(planId)) return "pro-unlimited-yearly";
+        return PLAN_IDS.contains(planId) ? "monthly" : null;
+    }
+
     private JSObject toPurchaseResponse(List<Purchase> purchases) {
         JSArray results = new JSArray();
         for (Purchase purchase : purchases) {
             for (String productId : purchase.getProducts()) {
-                if (!SUBSCRIPTION_ID.equals(productId)) continue;
+                if (!SUBSCRIPTION_PRODUCT_IDS.contains(productId) &&
+                    !LIFETIME_PRODUCT_ID.equals(productId)) continue;
                 results.put(toPurchaseObject(productId, purchase));
             }
         }

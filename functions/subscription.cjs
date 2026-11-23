@@ -15,6 +15,20 @@ function createTrialSubscription(now) {
   };
 }
 
+function preserveLifetimeAccess(subscription, existing = {}) {
+  if (
+    existing.lifetimeAccess === true &&
+    typeof existing.googlePlayLifetimePurchaseTokenHash === 'string'
+  ) {
+    subscription.lifetimeAccess = true;
+    subscription.googlePlayLifetimePurchaseTokenHash = existing.googlePlayLifetimePurchaseTokenHash;
+    if (typeof existing.googlePlayLifetimeOrderId === 'string') {
+      subscription.googlePlayLifetimeOrderId = existing.googlePlayLifetimeOrderId.slice(0, 128);
+    }
+  }
+  return subscription;
+}
+
 function createFreeSubscription(existing = {}) {
   const subscription = {
     plan: 'free',
@@ -28,7 +42,7 @@ function createFreeSubscription(existing = {}) {
   if (typeof existing.googlePlayPurchaseTokenHash === 'string') {
     subscription.googlePlayPurchaseTokenHash = existing.googlePlayPurchaseTokenHash;
   }
-  return subscription;
+  return preserveLifetimeAccess(subscription, existing);
 }
 
 function normalizeSubscription(existing, now) {
@@ -42,15 +56,18 @@ function normalizeSubscription(existing, now) {
     if (!Number.isFinite(trialEnd)) return createFreeSubscription(existing);
     if (trialEnd <= now.getTime()) return createFreeSubscription(existing);
 
-    return {
-      plan: 'trial',
-      status: 'trialing',
-      trialStartDate: existing.trialStartDate,
-      trialEndDate: existing.trialEndDate,
-      currentPeriodEnd: existing.trialEndDate,
-      autoRenew: false,
-      billingVerified: false,
-    };
+    return preserveLifetimeAccess(
+      {
+        plan: 'trial',
+        status: 'trialing',
+        trialStartDate: existing.trialStartDate,
+        trialEndDate: existing.trialEndDate,
+        currentPeriodEnd: existing.trialEndDate,
+        autoRenew: false,
+        billingVerified: false,
+      },
+      existing
+    );
   }
 
   if (
@@ -61,21 +78,24 @@ function normalizeSubscription(existing, now) {
     Number.isFinite(Date.parse(existing.currentPeriodEnd)) &&
     Date.parse(existing.currentPeriodEnd) > now.getTime()
   ) {
-    return {
-      plan: existing.plan,
-      status: existing.status,
-      trialStartDate: '',
-      trialEndDate: '',
-      currentPeriodEnd: existing.currentPeriodEnd,
-      googlePlayOrderId: typeof existing.googlePlayOrderId === 'string'
-        ? existing.googlePlayOrderId.slice(0, 128)
-        : undefined,
-      googlePlayPurchaseTokenHash: typeof existing.googlePlayPurchaseTokenHash === 'string'
-        ? existing.googlePlayPurchaseTokenHash
-        : undefined,
-      autoRenew: existing.autoRenew === true,
-      billingVerified: true,
-    };
+    return preserveLifetimeAccess(
+      {
+        plan: existing.plan,
+        status: existing.status,
+        trialStartDate: '',
+        trialEndDate: '',
+        currentPeriodEnd: existing.currentPeriodEnd,
+        googlePlayOrderId: typeof existing.googlePlayOrderId === 'string'
+          ? existing.googlePlayOrderId.slice(0, 128)
+          : undefined,
+        googlePlayPurchaseTokenHash: typeof existing.googlePlayPurchaseTokenHash === 'string'
+          ? existing.googlePlayPurchaseTokenHash
+          : undefined,
+        autoRenew: existing.autoRenew === true,
+        billingVerified: true,
+      },
+      existing
+    );
   }
 
   return createFreeSubscription(existing);

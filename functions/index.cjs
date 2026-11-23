@@ -7,12 +7,15 @@ const { defineSecret, defineString } = require('firebase-functions/params');
 const express = require('express');
 const { ensureSubscription } = require('./subscription.cjs');
 const {
+  GOOGLE_PLAY_LIFETIME_PRODUCT_ID,
   GOOGLE_PLAY_PACKAGE_NAME,
-  GOOGLE_PLAY_SUBSCRIPTION_ID,
+  GOOGLE_PLAY_PRODUCT_IDS,
   PRODUCT_CATALOG,
   GooglePlayVerificationError,
   publicSubscription,
+  refreshStoredLifetimeAccess,
   refreshStoredSubscription,
+  verifyAndStoreLifetimePurchase,
   verifyAndStorePurchase,
 } = require('./googlePlay.cjs');
 const { google } = require('googleapis');
@@ -81,6 +84,15 @@ app.post('/api/subscription/ensure-trial', async (_req, res) => {
         });
       } catch (error) {
         console.error('Google Play subscription refresh failed:', error?.code || error?.name || 'unknown');
+      }
+      try {
+        await refreshStoredLifetimeAccess({
+          db,
+          publisher: getAndroidPublisher(),
+          uid: res.locals.userId,
+        });
+      } catch (error) {
+        console.error('Google Play lifetime access refresh failed:', error?.code || error?.name || 'unknown');
       }
     }
     const subscription = await ensureSubscription(db, res.locals.userId, serverNow);
@@ -231,8 +243,13 @@ app.get('/api/google-play/config', (_req, res) => {
   return res.json({
     configured,
     packageName: GOOGLE_PLAY_PACKAGE_NAME,
-    productId: GOOGLE_PLAY_SUBSCRIPTION_ID,
-    basePlanIds: configured ? Object.keys(PRODUCT_CATALOG) : [],
+    // Keep the pre-1.0.27 config contract valid for existing installs.
+    productId: 'qk_farm_subscription',
+    productIds: configured ? GOOGLE_PLAY_PRODUCT_IDS : [],
+    lifetimeProductId: GOOGLE_PLAY_LIFETIME_PRODUCT_ID,
+    basePlanIds: configured
+      ? [...new Set(Object.values(PRODUCT_CATALOG).map((product) => product.planId))]
+      : [],
   });
 });
 
@@ -263,6 +280,36 @@ app.post('/api/google-play/verify-subscription', async (req, res) => {
     }
     console.error('Google Play purchase verification failed:', error?.code || error?.name || 'unknown');
     return res.status(502).json({ error: 'Google Play purchase could not be verified' });
+  }
+});
+
+app.post('/api/google-play/verify-lifetime', async (req, res) => {
+  if (googlePlayBillingEnabled.value() !== 'true') {
+    return res.status(503).json({ error: 'Google Play purchase verification is not configured' });
+  }
+
+  const productId = safeText(req.body?.productId, 80);
+  const purchaseToken = typeof req.body?.purchaseToken === 'string'
+    ? req.body.purchaseToken
+    : '';
+  try {
+    const subscription = await verifyAndStoreLifetimePurchase({
+      db: getFirestore(),
+      publisher: getAndroidPublisher(),
+      uid: res.locals.userId,
+      productId,
+      purchaseToken,
+    });
+    return res.json({
+      subscription: publicSubscription(subscription),
+      serverNow: new Date().toISOString(),
+    });
+  } catch (error) {
+    if (error instanceof GooglePlayVerificationError) {
+      return res.status(error.status).json({ error: error.message });
+    }
+    console.error('Google Play lifetime purchase verification failed:', error?.code || error?.name || 'unknown');
+    return res.status(502).json({ error: 'Google Play lifetime access could not be verified' });
   }
 });
 

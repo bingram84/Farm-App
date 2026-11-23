@@ -1,6 +1,8 @@
 import { registerPlugin } from '@capacitor/core';
 import type { PluginListenerHandle } from '@capacitor/core';
 
+export const GOOGLE_PLAY_LIFETIME_PRODUCT_ID = 'qk_farm_lifetime_access';
+
 export interface GooglePlayProduct {
   productId: string;
   basePlanId: string;

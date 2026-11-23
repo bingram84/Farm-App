@@ -76,3 +76,23 @@ test('does not grant a paid plan unless billing was verified by the server', asy
   assert.equal(subscription.plan, 'free');
   assert.equal(subscription.billingVerified, false);
 });
+
+test('preserves verified lifetime access after a trial expires', async () => {
+  const db = createFakeDatabase({
+    plan: 'trial',
+    status: 'trialing',
+    trialStartDate: '2026-01-01T12:00:00.000Z',
+    trialEndDate: '2026-01-15T12:00:00.000Z',
+    currentPeriodEnd: '2026-01-15T12:00:00.000Z',
+    autoRenew: false,
+    billingVerified: false,
+    lifetimeAccess: true,
+    googlePlayLifetimePurchaseTokenHash: 'server-only-token-hash',
+  });
+
+  const subscription = await ensureSubscription(db, 'alice', new Date('2026-01-16T12:00:00.000Z'));
+
+  assert.equal(subscription.plan, 'free');
+  assert.equal(subscription.lifetimeAccess, true);
+  assert.equal(subscription.googlePlayLifetimePurchaseTokenHash, 'server-only-token-hash');
+});

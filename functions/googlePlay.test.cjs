@@ -2,15 +2,30 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const {
   GooglePlayVerificationError,
-  GOOGLE_PLAY_SUBSCRIPTION_ID,
+  GOOGLE_PLAY_LIFETIME_PRODUCT_ID,
+  GOOGLE_PLAY_PRODUCT_IDS,
   hashValue,
+  mapLifetimePurchase,
   mapPurchaseToSubscription,
   publicSubscription,
+  refreshStoredLifetimeAccess,
+  refreshStoredSubscription,
+  verifyAndStoreLifetimePurchase,
   verifyAndStorePurchase,
 } = require('./googlePlay.cjs');
 
 const now = new Date('2026-01-01T00:00:00.000Z');
 const purchaseToken = 'purchase-token-for-google-play-subscription';
+const BASIC_SUBSCRIPTION_ID = 'qk_basic_monthly';
+
+test('exposes the four configured Play subscription product IDs', () => {
+  assert.deepEqual(GOOGLE_PLAY_PRODUCT_IDS, [
+    'qk_basic_monthly',
+    'qk_basic_qr_monthly',
+    'qk_pro_unlimited_monthly',
+    'qk_pro_unlimited_yearly',
+  ]);
+});
 
 function activePurchase(overrides = {}) {
   return {
@@ -21,9 +36,9 @@ function activePurchase(overrides = {}) {
       obfuscatedExternalAccountId: hashValue('alice'),
     },
     lineItems: [{
-      productId: GOOGLE_PLAY_SUBSCRIPTION_ID,
+      productId: BASIC_SUBSCRIPTION_ID,
       expiryTime: '2026-02-01T00:00:00.000Z',
-      offerDetails: { basePlanId: 'basic-monthly' },
+      offerDetails: { basePlanId: 'monthly' },
       autoRenewingPlan: { autoRenewEnabled: true },
     }],
     ...overrides,
@@ -43,17 +58,23 @@ function createFakeDatabase(initialTokens = {}) {
               exists: documents.has(id),
               data: () => documents.get(id),
             }),
-            set: async (value) => documents.set(id, value),
+            set: async (value, options = {}) => documents.set(
+              id,
+              options.merge ? { ...documents.get(id), ...value } : value
+            ),
           };
         },
       };
     },
     async runTransaction(callback) {
       const transaction = {
-        get: async (reference) => ({
-          exists: tokens.has(reference.id),
-          data: () => tokens.get(reference.id),
-        }),
+        get: async (reference) => {
+          const documents = reference.collection === 'subscriptions' ? subscriptions : tokens;
+          return {
+            exists: documents.has(reference.id),
+            data: () => documents.get(reference.id),
+          };
+        },
         set: (reference, value) => {
           if (reference.collection === 'subscriptions') subscriptions.set(reference.id, value);
           else tokens.set(reference.id, value);
@@ -88,12 +109,19 @@ function createPublisher(purchase) {
       subscriptions: {
         acknowledge: async (request) => calls.push({ method: 'acknowledge', request }),
       },
+      products: {
+        get: async (request) => {
+          calls.push({ method: 'product-get', request });
+          return { data: purchase };
+        },
+        acknowledge: async (request) => calls.push({ method: 'product-acknowledge', request }),
+      },
     },
   };
 }
 
 test('maps an active Play purchase to the matching plan and expiry', () => {
-  const subscription = mapPurchaseToSubscription(activePurchase(), GOOGLE_PLAY_SUBSCRIPTION_ID, 'alice', now);
+  const subscription = mapPurchaseToSubscription(activePurchase(), BASIC_SUBSCRIPTION_ID, 'alice', now);
 
   assert.equal(subscription.plan, 'basic');
   assert.equal(subscription.status, 'active');
@@ -103,22 +131,22 @@ test('maps an active Play purchase to the matching plan and expiry', () => {
 
 test('maps each configured base plan to its app entitlement', () => {
   const plans = [
-    ['basic-qr-monthly', 'basic_qr'],
-    ['pro-unlimited-monthly', 'pro_unlimited'],
-    ['pro-unlimited-yearly', 'pro_unlimited_yearly'],
+    ['qk_basic_qr_monthly', 'monthly', 'basic_qr'],
+    ['qk_pro_unlimited_monthly', 'monthly', 'pro_unlimited'],
+    ['qk_pro_unlimited_yearly', 'pro-unlimited-yearly', 'pro_unlimited_yearly'],
   ];
 
-  for (const [basePlanId, plan] of plans) {
+  for (const [productId, basePlanId, plan] of plans) {
     const subscription = mapPurchaseToSubscription(
       activePurchase({
         lineItems: [{
-          productId: GOOGLE_PLAY_SUBSCRIPTION_ID,
+          productId,
           expiryTime: '2026-02-01T00:00:00.000Z',
           offerDetails: { basePlanId },
           autoRenewingPlan: { autoRenewEnabled: true },
         }],
       }),
-      GOOGLE_PLAY_SUBSCRIPTION_ID,
+      productId,
       'alice',
       now
     );
@@ -128,7 +156,7 @@ test('maps each configured base plan to its app entitlement', () => {
 
 test('keeps canceled subscriptions entitled until their Play expiry', () => {
   const purchase = activePurchase({ subscriptionState: 'SUBSCRIPTION_STATE_CANCELED' });
-  const subscription = mapPurchaseToSubscription(purchase, GOOGLE_PLAY_SUBSCRIPTION_ID, 'alice', now);
+  const subscription = mapPurchaseToSubscription(purchase, BASIC_SUBSCRIPTION_ID, 'alice', now);
 
   assert.equal(subscription.status, 'canceled');
   assert.equal(subscription.billingVerified, true);
@@ -136,7 +164,7 @@ test('keeps canceled subscriptions entitled until their Play expiry', () => {
 
 test('does not expose the server-only purchase-token index to clients', () => {
   const safeSubscription = publicSubscription({
-    ...mapPurchaseToSubscription(activePurchase(), GOOGLE_PLAY_SUBSCRIPTION_ID, 'alice', now),
+    ...mapPurchaseToSubscription(activePurchase(), BASIC_SUBSCRIPTION_ID, 'alice', now),
     googlePlayPurchaseTokenHash: hashValue(purchaseToken),
   });
 
@@ -146,7 +174,7 @@ test('does not expose the server-only purchase-token index to clients', () => {
 
 test('rejects purchases that are not tied to the signed-in Firebase account', () => {
   assert.throws(
-    () => mapPurchaseToSubscription(activePurchase(), GOOGLE_PLAY_SUBSCRIPTION_ID, 'bob', now),
+    () => mapPurchaseToSubscription(activePurchase(), BASIC_SUBSCRIPTION_ID, 'bob', now),
     (error) => error instanceof GooglePlayVerificationError && error.status === 403
   );
 });
@@ -155,21 +183,31 @@ test('rejects expired, pending, and unsupported subscription purchases', () => {
   assert.throws(
     () => mapPurchaseToSubscription(activePurchase({
       subscriptionState: 'SUBSCRIPTION_STATE_PENDING',
-    }), GOOGLE_PLAY_SUBSCRIPTION_ID, 'alice', now),
+    }), BASIC_SUBSCRIPTION_ID, 'alice', now),
     (error) => error.status === 402
   );
   assert.throws(
     () => mapPurchaseToSubscription(activePurchase({
       lineItems: [{
-        productId: GOOGLE_PLAY_SUBSCRIPTION_ID,
+        productId: BASIC_SUBSCRIPTION_ID,
         expiryTime: '2025-12-31T23:59:59.000Z',
-        offerDetails: { basePlanId: 'basic-monthly' },
+        offerDetails: { basePlanId: 'monthly' },
       }],
-    }), GOOGLE_PLAY_SUBSCRIPTION_ID, 'alice', now),
+    }), BASIC_SUBSCRIPTION_ID, 'alice', now),
     (error) => error.status === 402
   );
   assert.throws(
     () => mapPurchaseToSubscription(activePurchase(), 'unknown_product', 'alice', now),
+    (error) => error.status === 400
+  );
+  assert.throws(
+    () => mapPurchaseToSubscription(activePurchase({
+      lineItems: [{
+        productId: BASIC_SUBSCRIPTION_ID,
+        expiryTime: '2026-02-01T00:00:00.000Z',
+        offerDetails: { basePlanId: 'basic-monthly' },
+      }],
+    }), BASIC_SUBSCRIPTION_ID, 'alice', now),
     (error) => error.status === 400
   );
 });
@@ -183,7 +221,7 @@ test('stores verified purchases by account and acknowledges them once', async ()
     db,
     publisher,
     uid: 'alice',
-    productId: GOOGLE_PLAY_SUBSCRIPTION_ID,
+    productId: BASIC_SUBSCRIPTION_ID,
     purchaseToken,
     now,
   });
@@ -206,11 +244,183 @@ test('does not allow a purchase token linked to one user to be claimed by anothe
       db,
       publisher,
       uid: 'alice',
-      productId: GOOGLE_PLAY_SUBSCRIPTION_ID,
+      productId: BASIC_SUBSCRIPTION_ID,
       purchaseToken,
       now,
     }),
     (error) => error instanceof GooglePlayVerificationError && error.status === 409
   );
   assert.deepEqual(publisher.calls.map((call) => call.method), ['get']);
+});
+
+test('refreshing a subscription preserves a separately verified lifetime entitlement', async () => {
+  const subscriptionToken = 'purchase-token-for-google-play-subscription';
+  const lifetimeTokenHash = hashValue('purchase-token-for-lifetime-product');
+  const db = createFakeDatabase({
+    [hashValue(subscriptionToken)]: {
+      uid: 'alice',
+      purchaseToken: subscriptionToken,
+      productId: BASIC_SUBSCRIPTION_ID,
+    },
+  });
+  db.subscriptions.set('alice', {
+    plan: 'basic',
+    status: 'active',
+    currentPeriodEnd: '2026-02-01T00:00:00.000Z',
+    autoRenew: true,
+    billingVerified: true,
+    googlePlayPurchaseTokenHash: hashValue(subscriptionToken),
+    lifetimeAccess: true,
+    googlePlayLifetimePurchaseTokenHash: lifetimeTokenHash,
+  });
+
+  await refreshStoredSubscription({
+    db,
+    publisher: createPublisher(activePurchase()),
+    uid: 'alice',
+    now,
+  });
+
+  const refreshed = db.subscriptions.get('alice');
+  assert.equal(refreshed.plan, 'basic');
+  assert.equal(refreshed.lifetimeAccess, true);
+  assert.equal(refreshed.googlePlayLifetimePurchaseTokenHash, lifetimeTokenHash);
+});
+
+test('maps an unconsumed one-time purchase to permanent lifetime access', () => {
+  const lifetime = mapLifetimePurchase({
+    productId: GOOGLE_PLAY_LIFETIME_PRODUCT_ID,
+    purchaseState: 0,
+    orderId: 'GPA.1234-5678-9012-34567',
+    obfuscatedExternalAccountId: hashValue('alice'),
+  }, GOOGLE_PLAY_LIFETIME_PRODUCT_ID, 'alice');
+
+  assert.equal(lifetime.lifetimeAccess, true);
+  assert.equal(lifetime.googlePlayLifetimeOrderId, 'GPA.1234-5678-9012-34567');
+});
+
+test('accepts Play Store code redemptions without an app account identifier', () => {
+  const lifetime = mapLifetimePurchase({
+    productId: GOOGLE_PLAY_LIFETIME_PRODUCT_ID,
+    purchaseState: 0,
+  }, GOOGLE_PLAY_LIFETIME_PRODUCT_ID, 'alice');
+
+  assert.equal(lifetime.lifetimeAccess, true);
+});
+
+test('rejects inactive lifetime purchases and account mismatches', () => {
+  assert.throws(
+    () => mapLifetimePurchase({
+      productId: GOOGLE_PLAY_LIFETIME_PRODUCT_ID,
+      purchaseState: 1,
+    }, GOOGLE_PLAY_LIFETIME_PRODUCT_ID, 'alice'),
+    (error) => error instanceof GooglePlayVerificationError && error.status === 402
+  );
+  assert.throws(
+    () => mapLifetimePurchase({
+      productId: GOOGLE_PLAY_LIFETIME_PRODUCT_ID,
+      purchaseState: 0,
+      obfuscatedExternalAccountId: hashValue('bob'),
+    }, GOOGLE_PLAY_LIFETIME_PRODUCT_ID, 'alice'),
+    (error) => error instanceof GooglePlayVerificationError && error.status === 403
+  );
+});
+
+test('stores and acknowledges a lifetime purchase while binding the token to one account', async () => {
+  const db = createFakeDatabase();
+  const publisher = createPublisher({
+    productId: GOOGLE_PLAY_LIFETIME_PRODUCT_ID,
+    purchaseState: 0,
+    acknowledgementState: 0,
+    obfuscatedExternalAccountId: hashValue('alice'),
+  });
+  const lifetime = await verifyAndStoreLifetimePurchase({
+    db,
+    publisher,
+    uid: 'alice',
+    productId: GOOGLE_PLAY_LIFETIME_PRODUCT_ID,
+    purchaseToken,
+    now,
+  });
+
+  assert.equal(lifetime.lifetimeAccess, true);
+  assert.equal(db.subscriptions.get('alice').googlePlayLifetimePurchaseTokenHash, hashValue(purchaseToken));
+  assert.equal(db.tokens.get(hashValue(purchaseToken)).uid, 'alice');
+  assert.equal('googlePlayLifetimePurchaseTokenHash' in lifetime, false);
+  assert.deepEqual(
+    publisher.calls.map((call) => call.method),
+    ['product-get', 'product-acknowledge']
+  );
+});
+
+test('does not allow a lifetime promo token to be claimed by a different account', async () => {
+  const tokenHash = hashValue(purchaseToken);
+  const db = createFakeDatabase({
+    [tokenHash]: {
+      uid: 'bob',
+      purchaseToken,
+      productId: GOOGLE_PLAY_LIFETIME_PRODUCT_ID,
+    },
+  });
+  const publisher = createPublisher({
+    productId: GOOGLE_PLAY_LIFETIME_PRODUCT_ID,
+    purchaseState: 0,
+  });
+
+  await assert.rejects(
+    verifyAndStoreLifetimePurchase({
+      db,
+      publisher,
+      uid: 'alice',
+      productId: GOOGLE_PLAY_LIFETIME_PRODUCT_ID,
+      purchaseToken,
+      now,
+    }),
+    (error) => error instanceof GooglePlayVerificationError && error.status === 409
+  );
+  assert.deepEqual(publisher.calls.map((call) => call.method), ['product-get']);
+});
+
+test('revoking a lifetime purchase does not remove a separate active subscription', async () => {
+  const lifetimeToken = 'purchase-token-for-google-play-lifetime';
+  const tokenHash = hashValue(lifetimeToken);
+  const db = createFakeDatabase({
+    [tokenHash]: {
+      uid: 'alice',
+      purchaseToken: lifetimeToken,
+      productId: GOOGLE_PLAY_LIFETIME_PRODUCT_ID,
+    },
+  });
+  db.subscriptions.set('alice', {
+    plan: 'basic',
+    status: 'active',
+    currentPeriodEnd: '2026-02-01T00:00:00.000Z',
+    autoRenew: true,
+    billingVerified: true,
+    lifetimeAccess: true,
+    googlePlayLifetimePurchaseTokenHash: tokenHash,
+  });
+  const publisher = createPublisher({
+    productId: GOOGLE_PLAY_LIFETIME_PRODUCT_ID,
+    purchaseState: 1,
+  });
+
+  await refreshStoredLifetimeAccess({ db, publisher, uid: 'alice' });
+
+  const subscription = db.subscriptions.get('alice');
+  assert.equal(subscription.plan, 'basic');
+  assert.equal(subscription.lifetimeAccess, false);
+  assert.equal(subscription.googlePlayLifetimePurchaseTokenHash, '');
+});
+
+test('removes private lifetime token hashes from subscription responses', () => {
+  const safeSubscription = publicSubscription({
+    plan: 'free',
+    status: 'canceled',
+    lifetimeAccess: true,
+    googlePlayLifetimePurchaseTokenHash: hashValue(purchaseToken),
+  });
+
+  assert.equal(safeSubscription.lifetimeAccess, true);
+  assert.equal('googlePlayLifetimePurchaseTokenHash' in safeSubscription, false);
 });

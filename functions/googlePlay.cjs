@@ -2,13 +2,18 @@ const { createHash } = require('node:crypto');
 const { createFreeSubscription } = require('./subscription.cjs');
 
 const GOOGLE_PLAY_PACKAGE_NAME = 'com.qkfarm.managment';
-const GOOGLE_PLAY_SUBSCRIPTION_ID = 'qk_farm_subscription';
+const GOOGLE_PLAY_LIFETIME_PRODUCT_ID = 'qk_farm_lifetime_access';
 const PRODUCT_CATALOG = Object.freeze({
-  'basic-monthly': { plan: 'basic', subscriptionId: GOOGLE_PLAY_SUBSCRIPTION_ID },
-  'basic-qr-monthly': { plan: 'basic_qr', subscriptionId: GOOGLE_PLAY_SUBSCRIPTION_ID },
-  'pro-unlimited-monthly': { plan: 'pro_unlimited', subscriptionId: GOOGLE_PLAY_SUBSCRIPTION_ID },
-  'pro-unlimited-yearly': { plan: 'pro_unlimited_yearly', subscriptionId: GOOGLE_PLAY_SUBSCRIPTION_ID },
+  qk_basic_monthly: { plan: 'basic', basePlanId: 'monthly', planId: 'basic-monthly' },
+  qk_basic_qr_monthly: { plan: 'basic_qr', basePlanId: 'monthly', planId: 'basic-qr-monthly' },
+  qk_pro_unlimited_monthly: { plan: 'pro_unlimited', basePlanId: 'monthly', planId: 'pro-unlimited-monthly' },
+  qk_pro_unlimited_yearly: {
+    plan: 'pro_unlimited_yearly',
+    basePlanId: 'pro-unlimited-yearly',
+    planId: 'pro-unlimited-yearly',
+  },
 });
+const GOOGLE_PLAY_PRODUCT_IDS = Object.freeze(Object.keys(PRODUCT_CATALOG));
 const ENTITLED_STATES = new Set([
   'SUBSCRIPTION_STATE_ACTIVE',
   'SUBSCRIPTION_STATE_IN_GRACE_PERIOD',
@@ -28,12 +33,28 @@ function hashValue(value) {
 }
 
 function publicSubscription(subscription) {
-  const { googlePlayPurchaseTokenHash, ...safeSubscription } = subscription;
+  const {
+    googlePlayPurchaseTokenHash,
+    googlePlayLifetimePurchaseTokenHash,
+    ...safeSubscription
+  } = subscription;
   return safeSubscription;
 }
 
+function preserveLifetimeAccess(subscription, existing = {}) {
+  if (
+    existing.lifetimeAccess === true &&
+    typeof existing.googlePlayLifetimePurchaseTokenHash === 'string'
+  ) {
+    subscription.lifetimeAccess = true;
+    subscription.googlePlayLifetimePurchaseTokenHash = existing.googlePlayLifetimePurchaseTokenHash;
+  }
+  return subscription;
+}
+
 function mapPurchaseToSubscription(purchase, productId, uid, now = new Date()) {
-  if (productId !== GOOGLE_PLAY_SUBSCRIPTION_ID) {
+  const product = PRODUCT_CATALOG[productId];
+  if (!product) {
     throw new GooglePlayVerificationError('This subscription product is not supported');
   }
   if (purchase.externalAccountIdentifiers?.obfuscatedExternalAccountId !== hashValue(uid)) {
@@ -42,8 +63,7 @@ function mapPurchaseToSubscription(purchase, productId, uid, now = new Date()) {
 
   const lineItem = purchase.lineItems?.find((item) => item.productId === productId);
   if (!lineItem) throw new GooglePlayVerificationError('The purchase does not contain the selected product');
-  const product = PRODUCT_CATALOG[lineItem.offerDetails?.basePlanId];
-  if (!product || product.subscriptionId !== productId) {
+  if (lineItem.offerDetails?.basePlanId !== product.basePlanId) {
     throw new GooglePlayVerificationError('The purchase is not associated with a supported subscription plan');
   }
 
@@ -70,9 +90,46 @@ function mapPurchaseToSubscription(purchase, productId, uid, now = new Date()) {
   };
 }
 
+function mapLifetimePurchase(purchase, productId, uid) {
+  if (
+    productId !== GOOGLE_PLAY_LIFETIME_PRODUCT_ID ||
+    (purchase.productId !== undefined && purchase.productId !== productId)
+  ) {
+    throw new GooglePlayVerificationError('This lifetime product is not supported');
+  }
+  if (
+    purchase.obfuscatedExternalAccountId &&
+    purchase.obfuscatedExternalAccountId !== hashValue(uid)
+  ) {
+    throw new GooglePlayVerificationError('This purchase belongs to a different app account', 403);
+  }
+  if (purchase.purchaseState !== 0) {
+    throw new GooglePlayVerificationError('This lifetime purchase is not active', 402);
+  }
+  return {
+    lifetimeAccess: true,
+    googlePlayLifetimeOrderId: typeof purchase.orderId === 'string'
+      ? purchase.orderId.slice(0, 128)
+      : undefined,
+  };
+}
+
 async function getPlayPurchase(publisher, purchaseToken, packageName = GOOGLE_PLAY_PACKAGE_NAME) {
   const response = await publisher.purchases.subscriptionsv2.get({
     packageName,
+    token: purchaseToken,
+  });
+  return response.data;
+}
+
+async function getLifetimePurchase(
+  publisher,
+  purchaseToken,
+  packageName = GOOGLE_PLAY_PACKAGE_NAME
+) {
+  const response = await publisher.purchases.products.get({
+    packageName,
+    productId: GOOGLE_PLAY_LIFETIME_PRODUCT_ID,
     token: purchaseToken,
   });
   return response.data;
@@ -83,6 +140,19 @@ async function acknowledgePurchase(publisher, productId, purchaseToken, packageN
     packageName,
     subscriptionId: productId,
     token: purchaseToken,
+  });
+}
+
+async function acknowledgeLifetimePurchase(
+  publisher,
+  purchaseToken,
+  packageName = GOOGLE_PLAY_PACKAGE_NAME
+) {
+  await publisher.purchases.products.acknowledge({
+    packageName,
+    productId: GOOGLE_PLAY_LIFETIME_PRODUCT_ID,
+    token: purchaseToken,
+    requestBody: {},
   });
 }
 
@@ -113,6 +183,7 @@ async function verifyAndStorePurchase({
     if (existingToken.exists && existingToken.data().uid !== uid) {
       throw new GooglePlayVerificationError('This purchase is already linked to another app account', 409);
     }
+    const existingSubscription = await transaction.get(subscriptionRef);
 
     transaction.set(tokenRef, {
       uid,
@@ -121,10 +192,13 @@ async function verifyAndStorePurchase({
       basePlanId,
       updatedAt: now.toISOString(),
     });
-    transaction.set(subscriptionRef, {
-      ...subscription,
-      googlePlayPurchaseTokenHash: purchaseTokenHash,
-    });
+    transaction.set(
+      subscriptionRef,
+      preserveLifetimeAccess(
+        { ...subscription, googlePlayPurchaseTokenHash: purchaseTokenHash },
+        existingSubscription.exists ? existingSubscription.data() : {}
+      )
+    );
   });
 
   if (subscriptionData.acknowledgementState !== 'ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED') {
@@ -132,6 +206,63 @@ async function verifyAndStorePurchase({
   }
 
   return subscription;
+}
+
+async function verifyAndStoreLifetimePurchase({
+  db,
+  publisher,
+  uid,
+  productId,
+  purchaseToken,
+  now = new Date(),
+  packageName = GOOGLE_PLAY_PACKAGE_NAME,
+}) {
+  if (!uid) throw new GooglePlayVerificationError('Authentication required', 401);
+  if (productId !== GOOGLE_PLAY_LIFETIME_PRODUCT_ID) {
+    throw new GooglePlayVerificationError('This lifetime product is not supported');
+  }
+  if (typeof purchaseToken !== 'string' || purchaseToken.length < 20 || purchaseToken.length > 2048) {
+    throw new GooglePlayVerificationError('A valid purchase token is required');
+  }
+
+  const purchase = await getLifetimePurchase(publisher, purchaseToken, packageName);
+  const lifetime = mapLifetimePurchase(purchase, productId, uid);
+  const purchaseTokenHash = hashValue(purchaseToken);
+  const tokenRef = db.collection('googlePlayPurchaseTokens').doc(purchaseTokenHash);
+  const subscriptionRef = db.collection('subscriptions').doc(uid);
+  let updatedSubscription;
+
+  await db.runTransaction(async (transaction) => {
+    const existingToken = await transaction.get(tokenRef);
+    if (
+      existingToken.exists &&
+      (existingToken.data().uid !== uid || existingToken.data().productId !== productId)
+    ) {
+      throw new GooglePlayVerificationError('This purchase is already linked to another app account', 409);
+    }
+    const existingSubscription = await transaction.get(subscriptionRef);
+    const currentSubscription = existingSubscription.exists ? existingSubscription.data() : {};
+    updatedSubscription = {
+      ...currentSubscription,
+      ...lifetime,
+      googlePlayLifetimePurchaseTokenHash: purchaseTokenHash,
+    };
+
+    transaction.set(tokenRef, {
+      uid,
+      purchaseToken,
+      productId,
+      productType: 'inapp',
+      updatedAt: now.toISOString(),
+    });
+    transaction.set(subscriptionRef, updatedSubscription);
+  });
+
+  if (purchase.acknowledgementState !== 1) {
+    await acknowledgeLifetimePurchase(publisher, purchaseToken, packageName);
+  }
+
+  return publicSubscription(updatedSubscription);
 }
 
 async function refreshStoredSubscription({ db, publisher, uid, now = new Date(), packageName = GOOGLE_PLAY_PACKAGE_NAME }) {
@@ -153,10 +284,12 @@ async function refreshStoredSubscription({ db, publisher, uid, now = new Date(),
     updatedSubscription = createFreeSubscription(subscriptionSnapshot.data());
   }
 
-  await subscriptionRef.set({
-    ...updatedSubscription,
-    googlePlayPurchaseTokenHash: tokenHash,
-  });
+  await subscriptionRef.set(
+    preserveLifetimeAccess(
+      { ...updatedSubscription, googlePlayPurchaseTokenHash: tokenHash },
+      subscriptionSnapshot.data() || {}
+    )
+  );
 
   if (
     updatedSubscription.billingVerified &&
@@ -166,14 +299,60 @@ async function refreshStoredSubscription({ db, publisher, uid, now = new Date(),
   }
 }
 
+async function refreshStoredLifetimeAccess({
+  db,
+  publisher,
+  uid,
+  packageName = GOOGLE_PLAY_PACKAGE_NAME,
+}) {
+  const subscriptionRef = db.collection('subscriptions').doc(uid);
+  const subscriptionSnapshot = await subscriptionRef.get();
+  const tokenHash = subscriptionSnapshot.data()?.googlePlayLifetimePurchaseTokenHash;
+  if (!subscriptionSnapshot.exists || typeof tokenHash !== 'string' || !tokenHash) return;
+
+  const tokenSnapshot = await db.collection('googlePlayPurchaseTokens').doc(tokenHash).get();
+  const tokenData = tokenSnapshot.data();
+  if (
+    !tokenSnapshot.exists ||
+    tokenData.uid !== uid ||
+    tokenData.productId !== GOOGLE_PLAY_LIFETIME_PRODUCT_ID
+  ) {
+    await subscriptionRef.set({
+      lifetimeAccess: false,
+      googlePlayLifetimePurchaseTokenHash: '',
+    }, { merge: true });
+    return;
+  }
+
+  const purchase = await getLifetimePurchase(publisher, tokenData.purchaseToken, packageName);
+  try {
+    mapLifetimePurchase(purchase, GOOGLE_PLAY_LIFETIME_PRODUCT_ID, uid);
+  } catch (error) {
+    if (!(error instanceof GooglePlayVerificationError) || error.status !== 402) throw error;
+    await subscriptionRef.set({
+      lifetimeAccess: false,
+      googlePlayLifetimePurchaseTokenHash: '',
+    }, { merge: true });
+    return;
+  }
+
+  if (purchase.acknowledgementState !== 1) {
+    await acknowledgeLifetimePurchase(publisher, tokenData.purchaseToken, packageName);
+  }
+}
+
 module.exports = {
   GOOGLE_PLAY_PACKAGE_NAME,
-  GOOGLE_PLAY_SUBSCRIPTION_ID,
+  GOOGLE_PLAY_LIFETIME_PRODUCT_ID,
+  GOOGLE_PLAY_PRODUCT_IDS,
   PRODUCT_CATALOG,
   GooglePlayVerificationError,
+  mapLifetimePurchase,
   hashValue,
   mapPurchaseToSubscription,
   publicSubscription,
+  refreshStoredLifetimeAccess,
   refreshStoredSubscription,
+  verifyAndStoreLifetimePurchase,
   verifyAndStorePurchase,
 };
