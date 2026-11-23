@@ -19,7 +19,7 @@ Production web app: https://gen-lang-client-0588394786.web.app/
 
 ## Server-Side Access Controls
 
-The app's pages are a static client-side interface; private farm records are protected by Firebase services, not by hiding page URLs. Firestore rules require authentication and a matching Firebase `ownerId`, allow only the app's known collections, and deny client access to subscription records until server-side billing verification is implemented. Google Drive access uses Google OAuth tokens that Google verifies for each operation.
+The app's pages are a static client-side interface; private farm records are protected by Firebase services, not by hiding page URLs. Firestore rules require authentication and a matching Firebase `ownerId`, allow only the app's known collections, and deny client access to subscription and purchase-token records. Google Drive access uses Google OAuth tokens that Google verifies for each operation.
 
 The `/api/**` endpoints are routed through Firebase Cloud Functions. Each API request must include a valid Firebase ID token; the Gemini key is read from a Functions secret, not shipped in the web bundle. For local development, the Express server mounts the same authenticated API. `npm run dev` explicitly enables development mode; `npm start` serves only a production build.
 
@@ -27,7 +27,16 @@ Firebase Storage rules permit access only under `users/{your-firebase-uid}/...` 
 
 Install the Functions dependencies with `npm install --prefix functions`. To configure Gemini for production, set the secret with `npx firebase-tools functions:secrets:set GEMINI_API_KEY`. Deploy the API, Hosting rewrite, and database/storage rules with `npx firebase-tools deploy --only functions,hosting,firestore:rules,storage`. Cloud Functions deployment requires a Firebase project configured for billing. For local Functions secret testing, use the ignored `functions/.secret.local` file.
 
-Google Play purchase verification is not configured in this project. The exposed test switcher and fake purchase grants have been removed; subscription purchase buttons remain disabled until a real server-side Google Play verification integration is added.
+Google Play Billing is integrated but remains disabled by default until the Play Console catalog and Developer API access are configured. Create one subscription product named `qk_farm_subscription` with these auto-renewing base plans, available in all countries supported by Google Play:
+
+| Base plan ID | App plan | Price |
+| --- | --- | --- |
+| `basic-monthly` | Basic | $9.99/month |
+| `basic-qr-monthly` | Basic + QR | $14.99/month |
+| `pro-unlimited-monthly` | Pro Unlimited | $19.99/month |
+| `pro-unlimited-yearly` | Pro Unlimited | $199.99/year |
+
+Use the USD prices as the US base prices and let Google Play convert them for other countries. Do not add a separate Play free-trial offer; the app already grants the account-based 14-day trial. In Play Console, grant the Cloud Functions runtime service account access to the app and the Play Developer API. Then set `GOOGLE_PLAY_BILLING_ENABLED=true` in `functions/.env.gen-lang-client-0588394786` and deploy Functions. Keep it `false` until the catalog and API access are verified; purchase verification uses the runtime service account and Google Play Developer API. Test purchases through a Play internal testing track before production.
 
 ## Error Monitoring
 

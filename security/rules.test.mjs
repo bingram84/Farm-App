@@ -51,6 +51,7 @@ test('subscription documents remain server-managed and unavailable to clients', 
 
   await assertFails(getDoc(doc(alice, 'subscriptions', 'alice')));
   await assertFails(getDoc(doc(bob, 'subscriptions', 'alice')));
+  await assertFails(getDoc(doc(alice, 'googlePlayPurchaseTokens', 'purchase-token-hash')));
   await assertFails(setDoc(doc(alice, 'subscriptions', 'alice'), {
     ownerId: 'alice',
     plan: 'pro_unlimited',

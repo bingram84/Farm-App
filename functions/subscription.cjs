@@ -16,7 +16,7 @@ function createTrialSubscription(now) {
 }
 
 function createFreeSubscription(existing = {}) {
-  return {
+  const subscription = {
     plan: 'free',
     status: 'canceled',
     trialStartDate: typeof existing.trialStartDate === 'string' ? existing.trialStartDate : '',
@@ -25,6 +25,10 @@ function createFreeSubscription(existing = {}) {
     autoRenew: false,
     billingVerified: false,
   };
+  if (typeof existing.googlePlayPurchaseTokenHash === 'string') {
+    subscription.googlePlayPurchaseTokenHash = existing.googlePlayPurchaseTokenHash;
+  }
+  return subscription;
 }
 
 function normalizeSubscription(existing, now) {
@@ -66,6 +70,9 @@ function normalizeSubscription(existing, now) {
       googlePlayOrderId: typeof existing.googlePlayOrderId === 'string'
         ? existing.googlePlayOrderId.slice(0, 128)
         : undefined,
+      googlePlayPurchaseTokenHash: typeof existing.googlePlayPurchaseTokenHash === 'string'
+        ? existing.googlePlayPurchaseTokenHash
+        : undefined,
       autoRenew: existing.autoRenew === true,
       billingVerified: true,
     };
@@ -97,5 +104,7 @@ async function ensureSubscription(db, uid, now = new Date()) {
 
 module.exports = {
   createTrialSubscription,
+  createFreeSubscription,
   ensureSubscription,
+  normalizeSubscription,
 };

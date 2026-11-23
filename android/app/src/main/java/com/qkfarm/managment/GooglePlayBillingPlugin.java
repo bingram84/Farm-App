@@ -1,0 +1,320 @@
+package com.qkfarm.managment;
+
+import android.app.Activity;
+import com.android.billingclient.api.BillingClient;
+import com.android.billingclient.api.BillingClientStateListener;
+import com.android.billingclient.api.BillingFlowParams;
+import com.android.billingclient.api.BillingResult;
+import com.android.billingclient.api.PendingPurchasesParams;
+import com.android.billingclient.api.ProductDetails;
+import com.android.billingclient.api.Purchase;
+import com.android.billingclient.api.QueryProductDetailsParams;
+import com.android.billingclient.api.QueryProductDetailsResult;
+import com.android.billingclient.api.QueryPurchasesParams;
+import com.getcapacitor.JSArray;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.function.Consumer;
+
+@CapacitorPlugin(name = "GooglePlayBilling")
+public class GooglePlayBillingPlugin extends Plugin {
+    private static final String SUBSCRIPTION_ID = "qk_farm_subscription";
+    private static final List<String> BASE_PLAN_IDS = Arrays.asList(
+        "basic-monthly",
+        "basic-qr-monthly",
+        "pro-unlimited-monthly",
+        "pro-unlimited-yearly"
+    );
+
+    private final Object connectionLock = new Object();
+    private final List<Consumer<Boolean>> connectionCallbacks = new ArrayList<>();
+    private BillingClient billingClient;
+    private boolean connectionInProgress;
+    private PluginCall activePurchaseCall;
+
+    @Override
+    public void load() {
+        billingClient = BillingClient.newBuilder(getContext())
+            .setListener(this::handlePurchasesUpdated)
+            .enablePendingPurchases(
+                PendingPurchasesParams.newBuilder().enableOneTimeProducts().build()
+            )
+            .enableAutoServiceReconnection()
+            .build();
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        if (billingClient != null) billingClient.endConnection();
+        super.handleOnDestroy();
+    }
+
+    @PluginMethod
+    public void getProducts(PluginCall call) {
+        withBillingConnection(call, (connected) -> {
+            if (!connected) return;
+            QueryProductDetailsParams params = QueryProductDetailsParams.newBuilder()
+                .setProductList(Collections.singletonList(
+                    QueryProductDetailsParams.Product.newBuilder()
+                        .setProductId(SUBSCRIPTION_ID)
+                        .setProductType(BillingClient.ProductType.SUBS)
+                        .build()
+                ))
+                .build();
+            billingClient.queryProductDetailsAsync(params, (result, detailsResult) -> {
+                if (result.getResponseCode() != BillingClient.BillingResponseCode.OK) {
+                    call.reject("Google Play could not load subscription pricing");
+                    return;
+                }
+                call.resolve(toProductResponse(detailsResult));
+            });
+        });
+    }
+
+    @PluginMethod
+    public void purchase(PluginCall call) {
+        String productId = call.getString("productId");
+        String basePlanId = call.getString("basePlanId");
+        String offerToken = call.getString("offerToken");
+        String firebaseUid = call.getString("firebaseUid");
+        if (!SUBSCRIPTION_ID.equals(productId) ||
+            !BASE_PLAN_IDS.contains(basePlanId) ||
+            offerToken == null ||
+            firebaseUid == null ||
+            firebaseUid.isEmpty()) {
+            call.reject("A valid subscription, offer, and signed-in account are required");
+            return;
+        }
+
+        withBillingConnection(call, (connected) -> {
+            if (!connected) return;
+            QueryProductDetailsParams params = QueryProductDetailsParams.newBuilder()
+                .setProductList(Collections.singletonList(
+                    QueryProductDetailsParams.Product.newBuilder()
+                        .setProductId(SUBSCRIPTION_ID)
+                        .setProductType(BillingClient.ProductType.SUBS)
+                        .build()
+                ))
+                .build();
+            billingClient.queryProductDetailsAsync(params, (result, detailsResult) -> {
+                if (result.getResponseCode() != BillingClient.BillingResponseCode.OK) {
+                    call.reject("Google Play could not load this subscription");
+                    return;
+                }
+                ProductDetails details = findProduct(detailsResult, SUBSCRIPTION_ID);
+                ProductDetails.SubscriptionOfferDetails offer = findBasePlanOffer(details, basePlanId);
+                if (offer == null || !offer.getOfferToken().equals(offerToken)) {
+                    call.reject("This subscription offer is no longer available. Refresh and try again.");
+                    return;
+                }
+
+                BillingFlowParams.ProductDetailsParams productParams =
+                    BillingFlowParams.ProductDetailsParams.newBuilder()
+                        .setProductDetails(details)
+                        .setOfferToken(offer.getOfferToken())
+                        .build();
+                BillingFlowParams flowParams = BillingFlowParams.newBuilder()
+                    .setProductDetailsParamsList(Collections.singletonList(productParams))
+                    .setObfuscatedAccountId(hashAccountId(firebaseUid))
+                    .build();
+
+                synchronized (connectionLock) {
+                    if (activePurchaseCall != null) {
+                        call.reject("A Google Play purchase is already in progress");
+                        return;
+                    }
+                    activePurchaseCall = call;
+                    call.save();
+                }
+                Activity activity = getActivity();
+                activity.runOnUiThread(() -> {
+                    BillingResult launchResult = billingClient.launchBillingFlow(activity, flowParams);
+                    if (launchResult.getResponseCode() != BillingClient.BillingResponseCode.OK) {
+                        rejectActivePurchase(
+                            "Google Play could not start the purchase",
+                            String.valueOf(launchResult.getResponseCode())
+                        );
+                    }
+                });
+            });
+        });
+    }
+
+    @PluginMethod
+    public void restorePurchases(PluginCall call) {
+        withBillingConnection(call, (connected) -> {
+            if (!connected) return;
+            QueryPurchasesParams params = QueryPurchasesParams.newBuilder()
+                .setProductType(BillingClient.ProductType.SUBS)
+                .build();
+            billingClient.queryPurchasesAsync(params, (result, purchases) -> {
+                if (result.getResponseCode() != BillingClient.BillingResponseCode.OK) {
+                    call.reject("Google Play could not restore subscriptions");
+                    return;
+                }
+                call.resolve(toPurchaseResponse(purchases));
+            });
+        });
+    }
+
+    private void withBillingConnection(PluginCall call, Consumer<Boolean> action) {
+        if (billingClient == null) {
+            call.reject("Google Play Billing is unavailable");
+            return;
+        }
+        if (billingClient.isReady()) {
+            action.accept(true);
+            return;
+        }
+
+        synchronized (connectionLock) {
+            connectionCallbacks.add((connected) -> {
+                if (!connected) {
+                    call.reject("Could not connect to Google Play Billing");
+                    return;
+                }
+                action.accept(true);
+            });
+            if (connectionInProgress) return;
+            connectionInProgress = true;
+        }
+
+        billingClient.startConnection(new BillingClientStateListener() {
+            @Override
+            public void onBillingSetupFinished(BillingResult result) {
+                List<Consumer<Boolean>> callbacks;
+                synchronized (connectionLock) {
+                    connectionInProgress = false;
+                    callbacks = new ArrayList<>(connectionCallbacks);
+                    connectionCallbacks.clear();
+                }
+                boolean connected = result.getResponseCode() == BillingClient.BillingResponseCode.OK;
+                for (Consumer<Boolean> callback : callbacks) callback.accept(connected);
+            }
+
+            @Override
+            public void onBillingServiceDisconnected() {
+                synchronized (connectionLock) {
+                    connectionInProgress = false;
+                }
+            }
+        });
+    }
+
+    private JSObject toProductResponse(QueryProductDetailsResult result) {
+        JSArray products = new JSArray();
+        for (ProductDetails details : result.getProductDetailsList()) {
+            if (details.getSubscriptionOfferDetails() == null) continue;
+            for (ProductDetails.SubscriptionOfferDetails offer : details.getSubscriptionOfferDetails()) {
+                if (!BASE_PLAN_IDS.contains(offer.getBasePlanId()) || offer.getOfferId() != null) continue;
+                List<ProductDetails.PricingPhase> phases =
+                    offer.getPricingPhases().getPricingPhaseList();
+                if (phases.isEmpty()) continue;
+                ProductDetails.PricingPhase recurringPhase = phases.get(phases.size() - 1);
+                JSObject product = new JSObject();
+                product.put("productId", details.getProductId());
+                product.put("basePlanId", offer.getBasePlanId());
+                product.put("title", details.getTitle());
+                product.put("description", details.getDescription());
+                product.put("formattedPrice", recurringPhase.getFormattedPrice());
+                product.put("offerToken", offer.getOfferToken());
+                products.put(product);
+            }
+        }
+        JSObject response = new JSObject();
+        response.put("products", products);
+        return response;
+    }
+
+    private ProductDetails findProduct(QueryProductDetailsResult result, String productId) {
+        for (ProductDetails details : result.getProductDetailsList()) {
+            if (productId.equals(details.getProductId())) return details;
+        }
+        return null;
+    }
+
+    private ProductDetails.SubscriptionOfferDetails findBasePlanOffer(ProductDetails details, String basePlanId) {
+        if (details == null || details.getSubscriptionOfferDetails() == null) return null;
+        for (ProductDetails.SubscriptionOfferDetails offer : details.getSubscriptionOfferDetails()) {
+            if (basePlanId.equals(offer.getBasePlanId()) && offer.getOfferId() == null) {
+                return offer;
+            }
+        }
+        return null;
+    }
+
+    private JSObject toPurchaseResponse(List<Purchase> purchases) {
+        JSArray results = new JSArray();
+        for (Purchase purchase : purchases) {
+            for (String productId : purchase.getProducts()) {
+                if (!SUBSCRIPTION_ID.equals(productId)) continue;
+                results.put(toPurchaseObject(productId, purchase));
+            }
+        }
+        JSObject response = new JSObject();
+        response.put("purchases", results);
+        return response;
+    }
+
+    private JSObject toPurchaseObject(String productId, Purchase purchase) {
+        JSObject item = new JSObject();
+        item.put("productId", productId);
+        item.put("purchaseToken", purchase.getPurchaseToken());
+        item.put(
+            "state",
+            purchase.getPurchaseState() == Purchase.PurchaseState.PURCHASED ? "purchased" : "pending"
+        );
+        return item;
+    }
+
+    private void handlePurchasesUpdated(BillingResult result, List<Purchase> purchases) {
+        PluginCall call;
+        synchronized (connectionLock) {
+            call = activePurchaseCall;
+            activePurchaseCall = null;
+        }
+        if (call == null) {
+            if (result.getResponseCode() == BillingClient.BillingResponseCode.OK && purchases != null) {
+                notifyListeners("purchaseUpdated", toPurchaseResponse(purchases));
+            }
+            return;
+        }
+        if (result.getResponseCode() == BillingClient.BillingResponseCode.USER_CANCELED) {
+            call.reject("Purchase canceled", "PURCHASE_CANCELED");
+        } else if (result.getResponseCode() != BillingClient.BillingResponseCode.OK || purchases == null) {
+            call.reject("Google Play purchase failed", String.valueOf(result.getResponseCode()));
+        } else {
+            call.resolve(toPurchaseResponse(purchases));
+        }
+    }
+
+    private void rejectActivePurchase(String message, String code) {
+        PluginCall call;
+        synchronized (connectionLock) {
+            call = activePurchaseCall;
+            activePurchaseCall = null;
+        }
+        if (call != null) call.reject(message, code);
+    }
+
+    private String hashAccountId(String firebaseUid) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256")
+                .digest(firebaseUid.getBytes(StandardCharsets.UTF_8));
+            StringBuilder output = new StringBuilder(digest.length * 2);
+            for (byte value : digest) output.append(String.format("%02x", value));
+            return output.toString();
+        } catch (Exception error) {
+            throw new IllegalStateException("Could not create an account identifier", error);
+        }
+    }
+}

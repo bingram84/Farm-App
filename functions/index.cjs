@@ -3,12 +3,24 @@ const { getAuth } = require('firebase-admin/auth');
 const { getFirestore } = require('firebase-admin/firestore');
 const { GoogleGenAI, Type } = require('@google/genai');
 const { onRequest } = require('firebase-functions/v2/https');
-const { defineSecret } = require('firebase-functions/params');
+const { defineSecret, defineString } = require('firebase-functions/params');
 const express = require('express');
 const { ensureSubscription } = require('./subscription.cjs');
+const {
+  GOOGLE_PLAY_PACKAGE_NAME,
+  GOOGLE_PLAY_SUBSCRIPTION_ID,
+  PRODUCT_CATALOG,
+  GooglePlayVerificationError,
+  publicSubscription,
+  refreshStoredSubscription,
+  verifyAndStorePurchase,
+} = require('./googlePlay.cjs');
+const { google } = require('googleapis');
 
 const geminiApiKey = defineSecret('GEMINI_API_KEY');
+const googlePlayBillingEnabled = defineString('GOOGLE_PLAY_BILLING_ENABLED', { default: 'false' });
 const projectId = process.env.GCLOUD_PROJECT || process.env.GCP_PROJECT;
+let androidPublisher;
 
 if (getApps().length === 0) {
   initializeApp(projectId ? { projectId } : undefined);
@@ -58,8 +70,21 @@ app.use('/api', requireFirebaseUser);
 app.post('/api/subscription/ensure-trial', async (_req, res) => {
   try {
     const serverNow = new Date();
-    const subscription = await ensureSubscription(getFirestore(), res.locals.userId, serverNow);
-    return res.json({ subscription, serverNow: serverNow.toISOString() });
+    const db = getFirestore();
+    if (googlePlayBillingEnabled.value() === 'true') {
+      try {
+        await refreshStoredSubscription({
+          db,
+          publisher: getAndroidPublisher(),
+          uid: res.locals.userId,
+          now: serverNow,
+        });
+      } catch (error) {
+        console.error('Google Play subscription refresh failed:', error?.code || error?.name || 'unknown');
+      }
+    }
+    const subscription = await ensureSubscription(db, res.locals.userId, serverNow);
+    return res.json({ subscription: publicSubscription(subscription), serverNow: serverNow.toISOString() });
   } catch (error) {
     console.error('Unable to load subscription state:', error);
     return res.status(500).json({ error: 'Subscription status could not be loaded' });
@@ -191,12 +216,54 @@ app.post('/api/gemini/assistant', async (req, res) => {
   }
 });
 
+function getAndroidPublisher() {
+  if (!androidPublisher) {
+    const auth = new google.auth.GoogleAuth({
+      scopes: ['https://www.googleapis.com/auth/androidpublisher'],
+    });
+    androidPublisher = google.androidpublisher({ version: 'v3', auth });
+  }
+  return androidPublisher;
+}
+
 app.get('/api/google-play/config', (_req, res) => {
-  res.json({ configured: false, packageName: 'com.qkfarm.managment' });
+  const configured = googlePlayBillingEnabled.value() === 'true';
+  return res.json({
+    configured,
+    packageName: GOOGLE_PLAY_PACKAGE_NAME,
+    productId: GOOGLE_PLAY_SUBSCRIPTION_ID,
+    basePlanIds: configured ? Object.keys(PRODUCT_CATALOG) : [],
+  });
 });
 
-app.post('/api/google-play/verify-subscription', (_req, res) => {
-  res.status(503).json({ error: 'Google Play purchase verification is not configured' });
+app.post('/api/google-play/verify-subscription', async (req, res) => {
+  if (googlePlayBillingEnabled.value() !== 'true') {
+    return res.status(503).json({ error: 'Google Play purchase verification is not configured' });
+  }
+
+  const productId = safeText(req.body?.productId, 80);
+  const purchaseToken = typeof req.body?.purchaseToken === 'string'
+    ? req.body.purchaseToken
+    : '';
+  try {
+    const subscription = await verifyAndStorePurchase({
+      db: getFirestore(),
+      publisher: getAndroidPublisher(),
+      uid: res.locals.userId,
+      productId,
+      purchaseToken,
+    });
+    return res.json({
+      subscription: publicSubscription(subscription),
+      serverNow: new Date().toISOString(),
+    });
+  } catch (error) {
+    if (error instanceof GooglePlayVerificationError) {
+      return res.status(error.status).json({ error: error.message });
+    }
+    console.error('Google Play purchase verification failed:', error?.code || error?.name || 'unknown');
+    return res.status(502).json({ error: 'Google Play purchase could not be verified' });
+  }
 });
 
 app.get('/api/health', (_req, res) => {

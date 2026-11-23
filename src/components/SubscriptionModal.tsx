@@ -1,4 +1,5 @@
 import React from 'react';
+import { Capacitor } from '@capacitor/core';
 import { useSubscription } from '../context/SubscriptionContext';
 import { useFarm } from '../context/FarmContext';
 import { FarmBadgeIcon } from './FarmBadgeIcon';
@@ -25,11 +26,51 @@ export const SubscriptionModal: React.FC = () => {
     maxAnimals,
     isSignedIn,
     subscriptionLoading,
-    subscriptionError
+    subscriptionError,
+    googlePlayProducts,
+    purchaseLoading,
+    purchaseError,
+    purchasePlan
   } = useSubscription();
 
   const { farmName, animals } = useFarm();
   const currentCount = animals.length;
+  const hasCurrentPlaySubscription =
+    subscription.billingVerified === true &&
+    ['active', 'canceled'].includes(subscription.status) &&
+    Date.parse(subscription.currentPeriodEnd) > Date.now();
+  const trialActive =
+    subscription.plan === 'trial' &&
+    subscription.status === 'trialing' &&
+    trialDaysLeft > 0;
+  const purchasesLocked = hasCurrentPlaySubscription || trialActive;
+
+  const handlePurchase = async (basePlanId: string) => {
+    try {
+      await purchasePlan(basePlanId);
+    } catch {
+      // Purchase errors are surfaced through the subscription context.
+    }
+  };
+
+  const formatPrice = (basePlanId: string, fallback: string) => {
+    const formattedPrice = googlePlayProducts[basePlanId]?.formattedPrice;
+    if (formattedPrice) return formattedPrice;
+    if (googlePlayConfig.configured && Capacitor.getPlatform() === 'android') return 'Price unavailable';
+    return fallback;
+  };
+
+  const purchaseButtonLabel = (basePlanId: string, plan: SubscriptionPlan) => {
+    if (subscription.plan === plan) {
+      return subscription.status === 'canceled' ? 'Canceled · access until expiry' : 'Current Plan Active';
+    }
+    if (purchaseLoading === basePlanId) return 'Processing purchase...';
+    if (!googlePlayConfig.configured) return 'Google Play setup pending';
+    if (!googlePlayProducts[basePlanId]) return 'Available in Android app';
+    if (hasCurrentPlaySubscription) return 'Manage current plan in Google Play';
+    if (trialActive) return 'Available after trial';
+    return 'Subscribe with Google Play';
+  };
 
   if (!isModalOpen) return null;
 
@@ -115,9 +156,30 @@ export const SubscriptionModal: React.FC = () => {
             </div>
           )}
 
+          {purchaseError && (
+            <div role="alert" className="rounded-xl border border-rose-500/30 bg-rose-950/30 p-4 text-xs text-rose-200">
+              {purchaseError}
+            </div>
+          )}
+
           {!googlePlayConfig.configured && (
             <div role="status" className="rounded-xl border border-amber-500/30 bg-amber-950/30 p-4 text-xs text-amber-200">
               Google Play purchase verification is not configured, so paid-plan purchases are disabled. Google Play purchases can only be started in the Android app; after server verification, the same Google account can use that plan in this Windows app.
+            </div>
+          )}
+
+          {hasCurrentPlaySubscription && (
+            <div role="status" className="rounded-xl border border-sky-500/30 bg-sky-950/30 p-4 text-xs text-sky-200">
+              This account already has a Google Play subscription. Manage or change it in{' '}
+              <a
+                className="font-bold underline"
+                href="https://play.google.com/store/account/subscriptions?sku=qk_farm_subscription&package=com.qkfarm.managment"
+                target="_blank"
+                rel="noreferrer"
+              >
+                Google Play subscriptions
+              </a>
+              . Access continues through the current billing period if canceled.
             </div>
           )}
 
@@ -150,13 +212,13 @@ export const SubscriptionModal: React.FC = () => {
                   <span className="text-[10px] font-bold bg-stone-900 border border-stone-800 text-stone-300 px-2.5 py-0.5 rounded-full uppercase font-mono">
                     Up to 100 Animals
                   </span>
-                  <span className="text-[10px] font-mono text-stone-500">ID: qk_basic_monthly</span>
+                  <span className="text-[10px] font-mono text-stone-500">Plan: basic-monthly</span>
                 </div>
                 
                 <div>
                   <h3 className="font-bold text-white text-lg">Basic Farm Tier</h3>
                   <div className="flex items-baseline gap-1 mt-1 font-mono">
-                    <span className="text-2xl font-black text-white">$9.99</span>
+                    <span className="text-2xl font-black text-white">{formatPrice('basic-monthly', '$9.99')}</span>
                     <span className="text-xs text-stone-400">/ month</span>
                   </div>
                 </div>
@@ -182,14 +244,21 @@ export const SubscriptionModal: React.FC = () => {
               </div>
 
               <button
-                disabled={!googlePlayConfig.configured || subscription.plan === 'basic'}
+                disabled={
+                  !googlePlayConfig.configured ||
+                  !googlePlayProducts['basic-monthly'] ||
+                  subscription.plan === 'basic' ||
+                  purchasesLocked ||
+                  purchaseLoading !== null
+                }
+                onClick={() => void handlePurchase('basic-monthly')}
                 className={`w-full py-2.5 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition-colors shadow-sm ${
                   subscription.plan === 'basic'
                     ? 'bg-emerald-600 text-white cursor-default'
                     : 'bg-stone-800 text-stone-500 border border-stone-700 cursor-not-allowed'
                 }`}
               >
-                {subscription.plan === 'basic' ? 'Current Plan Active' : 'Purchases unavailable'}
+                {purchaseButtonLabel('basic-monthly', 'basic')}
               </button>
             </div>
 
@@ -206,13 +275,13 @@ export const SubscriptionModal: React.FC = () => {
                   <span className="text-[10px] font-bold bg-amber-500/10 border border-amber-500/30 text-amber-300 px-2.5 py-0.5 rounded-full uppercase font-mono">
                     100 Animals + QR
                   </span>
-                  <span className="text-[10px] font-mono text-stone-500">ID: qk_basic_qr_monthly</span>
+                  <span className="text-[10px] font-mono text-stone-500">Plan: basic-qr-monthly</span>
                 </div>
                 
                 <div>
                   <h3 className="font-bold text-white text-lg">Basic + QR Tags</h3>
                   <div className="flex items-baseline gap-1 mt-1 font-mono">
-                    <span className="text-2xl font-black text-white">$14.99</span>
+                    <span className="text-2xl font-black text-white">{formatPrice('basic-qr-monthly', '$14.99')}</span>
                     <span className="text-xs text-stone-400">/ month</span>
                   </div>
                 </div>
@@ -238,14 +307,21 @@ export const SubscriptionModal: React.FC = () => {
               </div>
 
               <button
-                disabled={!googlePlayConfig.configured || subscription.plan === 'basic_qr'}
+                disabled={
+                  !googlePlayConfig.configured ||
+                  !googlePlayProducts['basic-qr-monthly'] ||
+                  subscription.plan === 'basic_qr' ||
+                  purchasesLocked ||
+                  purchaseLoading !== null
+                }
+                onClick={() => void handlePurchase('basic-qr-monthly')}
                 className={`w-full py-2.5 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition-transform active:scale-95 shadow-sm ${
                   subscription.plan === 'basic_qr'
                     ? 'bg-emerald-600 text-white cursor-default'
                     : 'bg-amber-400/40 text-stone-500 cursor-not-allowed'
                 }`}
               >
-                {subscription.plan === 'basic_qr' ? 'Current Plan Active' : 'Purchases unavailable'}
+                {purchaseButtonLabel('basic-qr-monthly', 'basic_qr')}
               </button>
             </div>
 
@@ -258,16 +334,18 @@ export const SubscriptionModal: React.FC = () => {
                   <span className="text-[10px] font-black bg-emerald-400 text-stone-950 px-2.5 py-0.5 rounded-full uppercase flex items-center gap-1 w-fit font-mono">
                     <Crown className="w-3 h-3 text-stone-950" /> Over 100 Animals
                   </span>
-                  <span className="text-[10px] font-mono text-stone-400">ID: qk_pro_unlimited_monthly</span>
+                  <span className="text-[10px] font-mono text-stone-400">Plan: pro-unlimited-monthly</span>
                 </div>
                 
                 <div>
                   <h3 className="font-bold text-emerald-300 text-lg">Pro Unlimited</h3>
                   <div className="flex items-baseline gap-1 mt-1 font-mono">
-                    <span className="text-2xl font-black text-white">$19.99</span>
+                    <span className="text-2xl font-black text-white">{formatPrice('pro-unlimited-monthly', '$19.99')}</span>
                     <span className="text-xs text-stone-300">/ month</span>
                   </div>
-                  <span className="text-[10px] text-stone-400 font-mono block">or $199.99/yr (Save 17%)</span>
+                  <span className="text-[10px] text-stone-400 font-mono block">
+                    or {formatPrice('pro-unlimited-yearly', '$199.99')}/yr (Save 17%)
+                  </span>
                 </div>
 
                 <ul className="text-xs space-y-2 text-stone-200 pt-2 border-t border-stone-750">
@@ -292,21 +370,35 @@ export const SubscriptionModal: React.FC = () => {
 
               <div className="space-y-2">
                 <button
-                  disabled={!googlePlayConfig.configured || subscription.plan === 'pro_unlimited'}
+                  disabled={
+                    !googlePlayConfig.configured ||
+                    !googlePlayProducts['pro-unlimited-monthly'] ||
+                    subscription.plan === 'pro_unlimited' ||
+                    purchasesLocked ||
+                    purchaseLoading !== null
+                  }
+                  onClick={() => void handlePurchase('pro-unlimited-monthly')}
                   className={`w-full py-2.5 px-3 rounded-xl font-black text-xs flex items-center justify-center gap-1.5 transition-transform active:scale-95 shadow-lg ${
                     subscription.plan === 'pro_unlimited'
                       ? 'bg-emerald-500 text-stone-950 cursor-default'
                       : 'bg-emerald-400/40 text-stone-500 cursor-not-allowed'
                   }`}
                 >
-                  {subscription.plan === 'pro_unlimited' ? 'Current Plan Active' : 'Purchases unavailable'}
+                  {purchaseButtonLabel('pro-unlimited-monthly', 'pro_unlimited')}
                 </button>
 
                 <button
-                  disabled={!googlePlayConfig.configured || subscription.plan === 'pro_unlimited_yearly'}
+                  disabled={
+                    !googlePlayConfig.configured ||
+                    !googlePlayProducts['pro-unlimited-yearly'] ||
+                    subscription.plan === 'pro_unlimited_yearly' ||
+                    purchasesLocked ||
+                    purchaseLoading !== null
+                  }
+                  onClick={() => void handlePurchase('pro-unlimited-yearly')}
                   className="w-full py-2 px-3 bg-stone-900 text-stone-500 text-[11px] font-semibold rounded-xl border border-stone-800 font-mono cursor-not-allowed"
                 >
-                  {subscription.plan === 'pro_unlimited_yearly' ? 'Active Yearly ($199.99/yr)' : 'Yearly purchases unavailable'}
+                  {purchaseButtonLabel('pro-unlimited-yearly', 'pro_unlimited_yearly')}
                 </button>
               </div>
             </div>

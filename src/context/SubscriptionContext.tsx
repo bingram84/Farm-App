@@ -1,9 +1,18 @@
 import React, { createContext, useContext, useState, useEffect, useRef, ReactNode } from 'react';
 import { Capacitor } from '@capacitor/core';
+import type { PluginListenerHandle } from '@capacitor/core';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import { SubscriptionPlan, SubscriptionState, SubscriptionStatus } from '../types/subscription';
 import { auth } from '../utils/googleAuth';
 import { reportError } from '../utils/errorReporting';
+import { GooglePlayBilling, GooglePlayProduct, GooglePlayPurchase } from '../utils/googlePlayBilling';
+
+interface GooglePlayConfig {
+  configured: boolean;
+  packageName: string;
+  productId: string;
+  basePlanIds: string[];
+}
 
 interface SubscriptionContextType {
   subscription: SubscriptionState;
@@ -18,7 +27,11 @@ interface SubscriptionContextType {
   isSignedIn: boolean;
   subscriptionLoading: boolean;
   subscriptionError: string | null;
-  googlePlayConfig: { configured: boolean; packageName: string };
+  googlePlayConfig: GooglePlayConfig;
+  googlePlayProducts: Record<string, GooglePlayProduct>;
+  purchaseLoading: string | null;
+  purchaseError: string | null;
+  purchasePlan: (basePlanId: string) => Promise<void>;
 }
 
 interface LoadedSubscription {
@@ -40,6 +53,20 @@ const freeSubscription: SubscriptionState = {
   autoRenew: false,
   billingVerified: false,
 };
+
+const unavailableGooglePlayConfig: GooglePlayConfig = {
+  configured: false,
+  packageName: 'com.qkfarm.managment',
+  productId: 'qk_farm_subscription',
+  basePlanIds: [],
+};
+
+const knownBasePlanIds = [
+  'basic-monthly',
+  'basic-qr-monthly',
+  'pro-unlimited-monthly',
+  'pro-unlimited-yearly',
+];
 
 const plans: SubscriptionPlan[] = [
   'trial',
@@ -76,7 +103,10 @@ async function loadSubscription(user: User): Promise<LoadedSubscription> {
     throw new Error(`Subscription service returned HTTP ${response.status}`);
   }
 
-  const result: unknown = await response.json();
+  return parseLoadedSubscription(await response.json());
+}
+
+function parseLoadedSubscription(result: unknown): LoadedSubscription {
   if (!result || typeof result !== 'object' || !('subscription' in result) ||
       !('serverNow' in result) || typeof result.serverNow !== 'string' ||
       !Number.isFinite(Date.parse(result.serverNow)) ||
@@ -84,6 +114,56 @@ async function loadSubscription(user: User): Promise<LoadedSubscription> {
     throw new Error('Subscription service returned an invalid response');
   }
   return { subscription: result.subscription, serverNow: result.serverNow };
+}
+
+async function loadGooglePlayConfig(user: User): Promise<GooglePlayConfig> {
+  const idToken = await user.getIdToken();
+  const response = await fetch(`${API_BASE_URL}/api/google-play/config`, {
+    headers: { Authorization: `Bearer ${idToken}` },
+  });
+  if (!response.ok) throw new Error(`Google Play service returned HTTP ${response.status}`);
+
+  const result: unknown = await response.json();
+  if (!result || typeof result !== 'object') throw new Error('Google Play service returned an invalid response');
+  const candidate = result as Record<string, unknown>;
+  if (
+    typeof candidate.configured !== 'boolean' ||
+    typeof candidate.packageName !== 'string' ||
+    typeof candidate.productId !== 'string' ||
+    !Array.isArray(candidate.basePlanIds) ||
+    !candidate.basePlanIds.every((id) => typeof id === 'string' && knownBasePlanIds.includes(id))
+  ) {
+    throw new Error('Google Play service returned an invalid configuration');
+  }
+  return {
+    configured: candidate.configured,
+    packageName: candidate.packageName,
+    productId: candidate.productId,
+    basePlanIds: candidate.basePlanIds,
+  };
+}
+
+async function verifyGooglePlayPurchase(user: User, purchase: GooglePlayPurchase): Promise<LoadedSubscription> {
+  const idToken = await user.getIdToken();
+  const response = await fetch(`${API_BASE_URL}/api/google-play/verify-subscription`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${idToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      productId: purchase.productId,
+      purchaseToken: purchase.purchaseToken,
+    }),
+  });
+  if (!response.ok) {
+    const body: unknown = await response.json().catch(() => null);
+    const message = body && typeof body === 'object' && 'error' in body && typeof body.error === 'string'
+      ? body.error
+      : `Google Play verification returned HTTP ${response.status}`;
+    throw new Error(message);
+  }
+  return parseLoadedSubscription(await response.json());
 }
 
 const SubscriptionContext = createContext<SubscriptionContextType | undefined>(undefined);
@@ -96,7 +176,62 @@ export const SubscriptionProvider: React.FC<{ children: ReactNode }> = ({ childr
   const [subscriptionError, setSubscriptionError] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(Date.now());
   const [serverClock, setServerClock] = useState<{ serverNowMs: number; monotonicNow: number } | null>(null);
+  const [googlePlayConfig, setGooglePlayConfig] = useState(unavailableGooglePlayConfig);
+  const [googlePlayProducts, setGooglePlayProducts] = useState<Record<string, GooglePlayProduct>>({});
+  const [purchaseLoading, setPurchaseLoading] = useState<string | null>(null);
+  const [purchaseError, setPurchaseError] = useState<string | null>(null);
   const requestId = useRef(0);
+  const purchaseListener = useRef<PluginListenerHandle | null>(null);
+
+  const applyLoadedSubscription = (loaded: LoadedSubscription, currentRequestId: number) => {
+    if (requestId.current !== currentRequestId) return;
+    setSubscription(loaded.subscription);
+    const serverNowMs = Date.parse(loaded.serverNow);
+    const monotonicNow = performance.now();
+    setServerClock({ serverNowMs, monotonicNow });
+    setNowMs(serverNowMs);
+  };
+
+  const initializeGooglePlay = async (user: User, currentRequestId: number) => {
+    const config = await loadGooglePlayConfig(user);
+    if (requestId.current !== currentRequestId) return;
+    setGooglePlayConfig(config);
+    if (!config.configured || Capacitor.getPlatform() !== 'android' ||
+        !Capacitor.isPluginAvailable('GooglePlayBilling')) {
+      return;
+    }
+
+    const productResult = await GooglePlayBilling.getProducts();
+    if (requestId.current !== currentRequestId) return;
+    const products = Object.fromEntries(productResult.products.map((product) => [product.basePlanId, product]));
+    setGooglePlayProducts(products);
+
+    if (!purchaseListener.current) {
+      purchaseListener.current = await GooglePlayBilling.addListener('purchaseUpdated', (event) => {
+        void (async () => {
+          for (const purchase of event.purchases) {
+            if (requestId.current !== currentRequestId || purchase.state !== 'purchased') continue;
+            const restored = await verifyGooglePlayPurchase(user, purchase);
+            applyLoadedSubscription(restored, currentRequestId);
+          }
+        })().catch((error: unknown) => {
+          if (requestId.current !== currentRequestId) return;
+          console.error('Could not verify an updated Google Play purchase:', error);
+          reportError(error, 'third_party', 'verify-google-play-update');
+          setPurchaseError(error instanceof Error
+            ? error.message
+            : 'The updated Google Play purchase could not be verified.');
+        });
+      });
+    }
+
+    const restoredPurchases = await GooglePlayBilling.restorePurchases();
+    for (const purchase of restoredPurchases.purchases) {
+      if (purchase.state !== 'purchased') continue;
+      const restored = await verifyGooglePlayPurchase(user, purchase);
+      applyLoadedSubscription(restored, currentRequestId);
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -107,17 +242,29 @@ export const SubscriptionProvider: React.FC<{ children: ReactNode }> = ({ childr
       setSubscriptionError(null);
       setServerClock(null);
       setSubscriptionLoading(Boolean(user));
+      setGooglePlayConfig(unavailableGooglePlayConfig);
+      setGooglePlayProducts({});
+      setPurchaseLoading(null);
+      setPurchaseError(null);
+      if (purchaseListener.current) {
+        void purchaseListener.current.remove();
+        purchaseListener.current = null;
+      }
 
       if (!user) return;
 
       void loadSubscription(user)
         .then((loadedSubscription) => {
           if (active && requestId.current === currentRequestId) {
-            setSubscription(loadedSubscription.subscription);
-            const serverNowMs = Date.parse(loadedSubscription.serverNow);
-            const monotonicNow = performance.now();
-            setServerClock({ serverNowMs, monotonicNow });
-            setNowMs(serverNowMs);
+            applyLoadedSubscription(loadedSubscription, currentRequestId);
+            void initializeGooglePlay(user, currentRequestId).catch((error: unknown) => {
+              if (requestId.current !== currentRequestId) return;
+              console.error('Could not initialize Google Play subscriptions:', error);
+              reportError(error, 'third_party', 'initialize-google-play');
+              setPurchaseError(error instanceof Error
+                ? error.message
+                : 'Google Play subscriptions could not be initialized.');
+            });
           }
         })
         .catch((error: unknown) => {
@@ -137,6 +284,10 @@ export const SubscriptionProvider: React.FC<{ children: ReactNode }> = ({ childr
     return () => {
       active = false;
       requestId.current++;
+      if (purchaseListener.current) {
+        void purchaseListener.current.remove();
+        purchaseListener.current = null;
+      }
       unsubscribe();
     };
   }, []);
@@ -158,9 +309,12 @@ export const SubscriptionProvider: React.FC<{ children: ReactNode }> = ({ childr
     subscription.plan === 'trial' &&
     subscription.status === 'trialing' &&
     trialDaysLeft > 0;
+  const paidPeriodEndMs = Date.parse(subscription.currentPeriodEnd);
   const isActivePaid =
     subscription.billingVerified === true &&
-    subscription.status === 'active' &&
+    ['active', 'canceled'].includes(subscription.status) &&
+    Number.isFinite(paidPeriodEndMs) &&
+    paidPeriodEndMs > nowMs &&
     subscription.plan !== 'trial' &&
     subscription.plan !== 'free';
   const isPro = isActivePaid || isTrialActive;
@@ -185,9 +339,58 @@ export const SubscriptionProvider: React.FC<{ children: ReactNode }> = ({ childr
   const canAddAnimal = (currentCount: number): boolean =>
     maxAnimals === Infinity || currentCount < maxAnimals;
 
-  const googlePlayConfig = {
-    configured: false,
-    packageName: 'com.qkfarm.managment',
+  const purchasePlan = async (basePlanId: string) => {
+    setPurchaseLoading(basePlanId);
+    setPurchaseError(null);
+    try {
+      const user = auth.currentUser;
+      if (!user) throw new Error('Sign in with Google before purchasing a subscription.');
+      if (!googlePlayConfig.configured) throw new Error('Google Play purchases are not configured yet.');
+      if (Capacitor.getPlatform() !== 'android' || !Capacitor.isPluginAvailable('GooglePlayBilling')) {
+        throw new Error('Subscriptions can only be purchased in the Android app.');
+      }
+      const product = googlePlayProducts[basePlanId];
+      if (!product) throw new Error('This subscription plan is not currently available in Google Play.');
+
+      const hasCurrentPlaySubscription =
+        subscription.billingVerified === true &&
+        ['active', 'canceled'].includes(subscription.status) &&
+        Date.parse(subscription.currentPeriodEnd) > nowMs;
+      if (hasCurrentPlaySubscription) {
+        throw new Error('You already have a Google Play subscription. Manage or change it in Google Play before choosing another plan.');
+      }
+      if (
+        subscription.plan === 'trial' &&
+        subscription.status === 'trialing' &&
+        Date.parse(subscription.trialEndDate) > nowMs
+      ) {
+        throw new Error('Your 14-day trial is active. You can choose a paid plan after it ends.');
+      }
+
+      const result = await GooglePlayBilling.purchase({
+        productId: product.productId,
+        basePlanId,
+        offerToken: product.offerToken,
+        firebaseUid: user.uid,
+      });
+      const purchase = result.purchases.find((item) => item.productId === product.productId);
+      if (!purchase) throw new Error('Google Play did not return a subscription purchase.');
+      if (purchase.state === 'pending') {
+        throw new Error('Your payment is pending. The subscription will activate after Google confirms it.');
+      }
+
+      const verified = await verifyGooglePlayPurchase(user, purchase);
+      applyLoadedSubscription(verified, requestId.current);
+    } catch (error) {
+      if (!(error && typeof error === 'object' && 'code' in error && error.code === 'PURCHASE_CANCELED')) {
+        const message = error instanceof Error ? error.message : 'The subscription purchase could not be completed.';
+        setPurchaseError(message);
+        reportError(error, 'third_party', 'purchase-google-play');
+      }
+      throw error;
+    } finally {
+      setPurchaseLoading(null);
+    }
   };
 
   return (
@@ -206,6 +409,10 @@ export const SubscriptionProvider: React.FC<{ children: ReactNode }> = ({ childr
         subscriptionLoading,
         subscriptionError,
         googlePlayConfig,
+        googlePlayProducts,
+        purchaseLoading,
+        purchaseError,
+        purchasePlan,
       }}
     >
       {children}
