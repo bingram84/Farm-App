@@ -85,12 +85,13 @@ function normalizeSubscription(existing, now) {
         trialStartDate: '',
         trialEndDate: '',
         currentPeriodEnd: existing.currentPeriodEnd,
-        googlePlayOrderId: typeof existing.googlePlayOrderId === 'string'
-          ? existing.googlePlayOrderId.slice(0, 128)
-          : undefined,
-        googlePlayPurchaseTokenHash: typeof existing.googlePlayPurchaseTokenHash === 'string'
-          ? existing.googlePlayPurchaseTokenHash
-          : undefined,
+        ...(typeof existing.googlePlayOrderId === 'string'
+          ? { googlePlayOrderId: existing.googlePlayOrderId.slice(0, 128) }
+          : {}),
+        ...(typeof existing.googlePlayPurchaseTokenHash === 'string'
+          ? { googlePlayPurchaseTokenHash: existing.googlePlayPurchaseTokenHash }
+          : {}),
+        ...(PAID_PLANS.has(existing.pendingPlan) ? { pendingPlan: existing.pendingPlan } : {}),
         autoRenew: existing.autoRenew === true,
         billingVerified: true,
       },

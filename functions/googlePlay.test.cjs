@@ -77,9 +77,9 @@ function createFakeDatabase(initialTokens = {}) {
             data: () => documents.get(reference.id),
           };
         },
-        set: (reference, value) => {
-          if (reference.collection === 'subscriptions') subscriptions.set(reference.id, value);
-          else tokens.set(reference.id, value);
+        set: (reference, value, options = {}) => {
+          const documents = reference.collection === 'subscriptions' ? subscriptions : tokens;
+          documents.set(reference.id, options.merge ? { ...documents.get(reference.id), ...value } : value);
         },
       };
       return callback(transaction);
@@ -253,6 +253,107 @@ test('does not allow a purchase token linked to one user to be claimed by anothe
     (error) => error instanceof GooglePlayVerificationError && error.status === 409
   );
   assert.deepEqual(publisher.calls.map((call) => call.method), ['get']);
+});
+
+test('a deferred replacement retains current access, then switches on server refresh', async () => {
+  const oldToken = 'previous-subscription-purchase-token';
+  const newToken = 'replacement-subscription-purchase-token';
+  const oldHash = hashValue(oldToken);
+  const db = createFakeDatabase({
+    [oldHash]: { uid: 'alice', purchaseToken: oldToken, productId: 'qk_pro_unlimited_monthly' },
+  });
+  const pending = activePurchase({
+    linkedPurchaseToken: oldToken,
+    acknowledgementState: 'ACKNOWLEDGEMENT_STATE_PENDING',
+    lineItems: [
+      { productId: BASIC_SUBSCRIPTION_ID, offerDetails: { basePlanId: 'monthly' } },
+      {
+        productId: 'qk_pro_unlimited_monthly',
+        expiryTime: '2026-02-01T00:00:00.000Z',
+        offerDetails: { basePlanId: 'monthly' },
+        deferredItemReplacement: { productId: BASIC_SUBSCRIPTION_ID },
+      },
+    ],
+  });
+  const publisher = createPublisher(pending);
+  const subscription = await verifyAndStorePurchase({
+    db, publisher, uid: 'alice', productId: 'qk_pro_unlimited_monthly', purchaseToken: newToken, now,
+  });
+  assert.equal(subscription.plan, 'pro_unlimited');
+  assert.equal(subscription.pendingPlan, 'basic');
+  assert.equal(db.tokens.get(oldHash).supersededBy, hashValue(newToken));
+  assert.equal(publisher.calls[1].request.subscriptionId, BASIC_SUBSCRIPTION_ID);
+
+  const renewed = activePurchase({
+    linkedPurchaseToken: oldToken,
+    lineItems: [{
+      productId: BASIC_SUBSCRIPTION_ID,
+      expiryTime: '2026-03-01T00:00:00.000Z',
+      offerDetails: { basePlanId: 'monthly' },
+      autoRenewingPlan: { autoRenewEnabled: true },
+    }],
+  });
+  await refreshStoredSubscription({
+    db, publisher: createPublisher(renewed), uid: 'alice', now: new Date('2026-02-02T00:00:00.000Z'),
+  });
+  assert.equal(db.subscriptions.get('alice').plan, 'basic');
+  assert.equal(db.subscriptions.get('alice').pendingPlan, undefined);
+  assert.equal(db.subscriptions.get('alice').googlePlayPurchaseTokenHash, hashValue(newToken));
+});
+
+test('replacement rejects another account’s linked token and cannot restore a superseded token', async () => {
+  const oldToken = 'previous-subscription-purchase-token';
+  const newToken = 'replacement-subscription-purchase-token';
+  const oldHash = hashValue(oldToken);
+  const db = createFakeDatabase({ [oldHash]: { uid: 'bob', purchaseToken: oldToken } });
+  const replacement = activePurchase({ linkedPurchaseToken: oldToken });
+  await assert.rejects(verifyAndStorePurchase({
+    db, publisher: createPublisher(replacement), uid: 'alice',
+    productId: BASIC_SUBSCRIPTION_ID, purchaseToken: newToken, now,
+  }), (error) => error.status === 409);
+
+  db.tokens.set(oldHash, { uid: 'alice', purchaseToken: oldToken });
+  await verifyAndStorePurchase({
+    db, publisher: createPublisher(replacement), uid: 'alice',
+    productId: BASIC_SUBSCRIPTION_ID, purchaseToken: newToken, now,
+  });
+  await assert.rejects(verifyAndStorePurchase({
+    db, publisher: createPublisher(activePurchase()), uid: 'alice',
+    productId: BASIC_SUBSCRIPTION_ID, purchaseToken: oldToken, now,
+  }), (error) => error.status === 409);
+  assert.equal(db.subscriptions.get('alice').googlePlayPurchaseTokenHash, hashValue(newToken));
+});
+
+test('checks Play account ownership when the linked token is not in the local index', async () => {
+  const oldToken = 'previous-subscription-purchase-token';
+  const newToken = 'replacement-subscription-purchase-token';
+  const db = createFakeDatabase();
+  const publisher = createPublisher(activePurchase({ linkedPurchaseToken: oldToken }));
+  publisher.purchases.subscriptionsv2.get = async ({ token }) => ({
+    data: token === oldToken
+      ? activePurchase({ externalAccountIdentifiers: { obfuscatedExternalAccountId: hashValue('bob') } })
+      : activePurchase({ linkedPurchaseToken: oldToken }),
+  });
+  await assert.rejects(verifyAndStorePurchase({
+    db, publisher, uid: 'alice', productId: BASIC_SUBSCRIPTION_ID, purchaseToken: newToken, now,
+  }), (error) => error.status === 403);
+  assert.equal(db.tokens.size, 0);
+});
+
+test('a stale refresh cannot overwrite a newer replacement', async () => {
+  const oldHash = hashValue(purchaseToken);
+  const db = createFakeDatabase({
+    [oldHash]: { uid: 'alice', purchaseToken, productId: BASIC_SUBSCRIPTION_ID },
+  });
+  db.subscriptions.set('alice', { googlePlayPurchaseTokenHash: oldHash });
+  const publisher = createPublisher(activePurchase());
+  publisher.purchases.subscriptionsv2.get = async () => {
+    db.subscriptions.set('alice', { plan: 'pro_unlimited', googlePlayPurchaseTokenHash: 'new-token-hash' });
+    return { data: activePurchase() };
+  };
+  await refreshStoredSubscription({ db, publisher, uid: 'alice', now });
+  assert.equal(db.subscriptions.get('alice').plan, 'pro_unlimited');
+  assert.equal(db.subscriptions.get('alice').googlePlayPurchaseTokenHash, 'new-token-hash');
 });
 
 test('refreshing a subscription preserves a separately verified lifetime entitlement', async () => {

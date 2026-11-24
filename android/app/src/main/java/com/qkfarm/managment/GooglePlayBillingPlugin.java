@@ -98,6 +98,10 @@ public class GooglePlayBillingPlugin extends Plugin {
         String basePlanId = call.getString("basePlanId");
         String offerToken = call.getString("offerToken");
         String firebaseUid = call.getString("firebaseUid");
+        JSObject replacement = call.getObject("replacement");
+        String oldProductId = replacement == null ? null : replacement.optString("oldProductId", "");
+        String oldPurchaseToken = replacement == null ? null : replacement.optString("oldPurchaseToken", "");
+        String replacementMode = replacement == null ? null : replacement.optString("mode", "");
         String expectedProductId = productIdFor(basePlanId);
         String playBasePlanId = playBasePlanIdFor(basePlanId);
         if (expectedProductId == null ||
@@ -107,6 +111,15 @@ public class GooglePlayBillingPlugin extends Plugin {
             firebaseUid == null ||
             firebaseUid.isEmpty()) {
             call.reject("A valid subscription, offer, and signed-in account are required");
+            return;
+        }
+        if (replacement != null && (
+            !SUBSCRIPTION_PRODUCT_IDS.contains(oldProductId) ||
+            oldProductId.equals(productId) ||
+            oldPurchaseToken.isEmpty() ||
+            !("immediate".equals(replacementMode) || "deferred".equals(replacementMode))
+        )) {
+            call.reject("A valid existing subscription is required to change plans");
             return;
         }
 
@@ -132,14 +145,30 @@ public class GooglePlayBillingPlugin extends Plugin {
                     return;
                 }
 
-                BillingFlowParams.ProductDetailsParams productParams =
+                BillingFlowParams.ProductDetailsParams.Builder productParams =
                     BillingFlowParams.ProductDetailsParams.newBuilder()
                         .setProductDetails(details)
-                        .setOfferToken(offer.getOfferToken())
-                        .build();
-                BillingFlowParams flowParams = BillingFlowParams.newBuilder()
-                    .setProductDetailsParamsList(Collections.singletonList(productParams))
-                    .setObfuscatedAccountId(hashAccountId(firebaseUid))
+                        .setOfferToken(offer.getOfferToken());
+                BillingFlowParams.Builder flowParams = BillingFlowParams.newBuilder()
+                    .setObfuscatedAccountId(hashAccountId(firebaseUid));
+                if (replacement != null) {
+                    int mode = "immediate".equals(replacementMode)
+                        ? BillingFlowParams.ProductDetailsParams.SubscriptionProductReplacementParams.ReplacementMode.WITH_TIME_PRORATION
+                        : BillingFlowParams.ProductDetailsParams.SubscriptionProductReplacementParams.ReplacementMode.DEFERRED;
+                    productParams.setSubscriptionProductReplacementParams(
+                        BillingFlowParams.ProductDetailsParams.SubscriptionProductReplacementParams.newBuilder()
+                            .setOldProductId(oldProductId)
+                            .setReplacementMode(mode)
+                            .build()
+                    );
+                    flowParams.setSubscriptionUpdateParams(
+                        BillingFlowParams.SubscriptionUpdateParams.newBuilder()
+                            .setOldPurchaseToken(oldPurchaseToken)
+                            .build()
+                    );
+                }
+                BillingFlowParams billingFlowParams = flowParams
+                    .setProductDetailsParamsList(Collections.singletonList(productParams.build()))
                     .build();
 
                 synchronized (connectionLock) {
@@ -152,7 +181,7 @@ public class GooglePlayBillingPlugin extends Plugin {
                 }
                 Activity activity = getActivity();
                 activity.runOnUiThread(() -> {
-                    BillingResult launchResult = billingClient.launchBillingFlow(activity, flowParams);
+                    BillingResult launchResult = billingClient.launchBillingFlow(activity, billingFlowParams);
                     if (launchResult.getResponseCode() != BillingClient.BillingResponseCode.OK) {
                         rejectActivePurchase(
                             "Google Play could not start the purchase",

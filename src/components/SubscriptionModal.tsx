@@ -4,6 +4,7 @@ import { useSubscription } from '../context/SubscriptionContext';
 import { useFarm } from '../context/FarmContext';
 import { FarmBadgeIcon } from './FarmBadgeIcon';
 import { SubscriptionPlan } from '../types/subscription';
+import { getReplacementMode } from '../utils/googlePlayBilling';
 import { 
   CheckCircle2, 
   X, 
@@ -44,7 +45,8 @@ export const SubscriptionModal: React.FC = () => {
     subscription.plan === 'trial' &&
     subscription.status === 'trialing' &&
     trialDaysLeft > 0;
-  const purchasesLocked = isLifetimeAccess || hasCurrentPlaySubscription || trialActive;
+  const purchasesLocked = isLifetimeAccess || trialActive ||
+    (hasCurrentPlaySubscription && Boolean(subscription.pendingPlan));
 
   const handlePurchase = async (basePlanId: string) => {
     try {
@@ -63,13 +65,19 @@ export const SubscriptionModal: React.FC = () => {
 
   const purchaseButtonLabel = (basePlanId: string, plan: SubscriptionPlan) => {
     if (isLifetimeAccess) return 'Lifetime access active';
-    if (subscription.plan === plan) {
+    if (hasCurrentPlaySubscription && subscription.plan === plan) {
       return subscription.status === 'canceled' ? 'Canceled · access until expiry' : 'Current Plan Active';
     }
     if (purchaseLoading === basePlanId) return 'Processing purchase...';
     if (!googlePlayConfig.configured) return 'Google Play setup pending';
     if (!googlePlayProducts[basePlanId]) return 'Available in Android app';
-    if (hasCurrentPlaySubscription) return 'Manage current plan in Google Play';
+    if (hasCurrentPlaySubscription && subscription.pendingPlan === plan) return 'Change scheduled';
+    if (hasCurrentPlaySubscription && subscription.pendingPlan) return 'Plan change already scheduled';
+    if (hasCurrentPlaySubscription) {
+      return getReplacementMode(subscription.plan, plan) === 'immediate'
+        ? 'Upgrade now with Google Play'
+        : 'Change at renewal with Google Play';
+    }
     if (trialActive) return 'Available after trial';
     return 'Subscribe with Google Play';
   };
@@ -176,7 +184,7 @@ export const SubscriptionModal: React.FC = () => {
 
           {hasCurrentPlaySubscription && (
             <div role="status" className="rounded-xl border border-sky-500/30 bg-sky-950/30 p-4 text-xs text-sky-200">
-              This account already has a Google Play subscription. Manage or change it in{' '}
+              Upgrades take effect immediately with a Google Play credit for remaining time. Downgrades and monthly/yearly changes take effect at renewal. Manage your subscription in{' '}
               <a
                 className="font-bold underline"
                 href="https://play.google.com/store/account/subscriptions?package=com.qkfarm.managment"
@@ -186,6 +194,12 @@ export const SubscriptionModal: React.FC = () => {
                 Google Play subscriptions
               </a>
               . Access continues through the current billing period if canceled.
+            </div>
+          )}
+
+          {hasCurrentPlaySubscription && subscription.pendingPlan && (
+            <div role="status" className="rounded-xl border border-sky-500/30 bg-sky-950/30 p-4 text-xs text-sky-200">
+              Change to {getPlanDisplayName(subscription.pendingPlan)} scheduled for the end of the current billing period. Your current access continues until then.
             </div>
           )}
 
@@ -277,7 +291,7 @@ export const SubscriptionModal: React.FC = () => {
                 disabled={
                   !googlePlayConfig.configured ||
                   !googlePlayProducts['basic-monthly'] ||
-                  subscription.plan === 'basic' ||
+                  (hasCurrentPlaySubscription && subscription.plan === 'basic') ||
                   purchasesLocked ||
                   purchaseLoading !== null
                 }
@@ -285,7 +299,7 @@ export const SubscriptionModal: React.FC = () => {
                 className={`w-full py-2.5 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition-colors shadow-sm ${
                   subscription.plan === 'basic'
                     ? 'bg-emerald-600 text-white cursor-default'
-                    : 'bg-stone-800 text-stone-500 border border-stone-700 cursor-not-allowed'
+                    : 'bg-stone-700 text-white border border-stone-600 disabled:opacity-40 disabled:cursor-not-allowed'
                 }`}
               >
                 {purchaseButtonLabel('basic-monthly', 'basic')}
@@ -340,7 +354,7 @@ export const SubscriptionModal: React.FC = () => {
                 disabled={
                   !googlePlayConfig.configured ||
                   !googlePlayProducts['basic-qr-monthly'] ||
-                  subscription.plan === 'basic_qr' ||
+                  (hasCurrentPlaySubscription && subscription.plan === 'basic_qr') ||
                   purchasesLocked ||
                   purchaseLoading !== null
                 }
@@ -348,7 +362,7 @@ export const SubscriptionModal: React.FC = () => {
                 className={`w-full py-2.5 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition-transform active:scale-95 shadow-sm ${
                   subscription.plan === 'basic_qr'
                     ? 'bg-emerald-600 text-white cursor-default'
-                    : 'bg-amber-400/40 text-stone-500 cursor-not-allowed'
+                    : 'bg-amber-400 text-stone-950 disabled:opacity-40 disabled:cursor-not-allowed'
                 }`}
               >
                 {purchaseButtonLabel('basic-qr-monthly', 'basic_qr')}
@@ -403,7 +417,7 @@ export const SubscriptionModal: React.FC = () => {
                   disabled={
                     !googlePlayConfig.configured ||
                     !googlePlayProducts['pro-unlimited-monthly'] ||
-                    subscription.plan === 'pro_unlimited' ||
+                    (hasCurrentPlaySubscription && subscription.plan === 'pro_unlimited') ||
                     purchasesLocked ||
                     purchaseLoading !== null
                   }
@@ -411,7 +425,7 @@ export const SubscriptionModal: React.FC = () => {
                   className={`w-full py-2.5 px-3 rounded-xl font-black text-xs flex items-center justify-center gap-1.5 transition-transform active:scale-95 shadow-lg ${
                     subscription.plan === 'pro_unlimited'
                       ? 'bg-emerald-500 text-stone-950 cursor-default'
-                      : 'bg-emerald-400/40 text-stone-500 cursor-not-allowed'
+                      : 'bg-emerald-400 text-stone-950 disabled:opacity-40 disabled:cursor-not-allowed'
                   }`}
                 >
                   {purchaseButtonLabel('pro-unlimited-monthly', 'pro_unlimited')}
@@ -421,12 +435,12 @@ export const SubscriptionModal: React.FC = () => {
                   disabled={
                     !googlePlayConfig.configured ||
                     !googlePlayProducts['pro-unlimited-yearly'] ||
-                    subscription.plan === 'pro_unlimited_yearly' ||
+                    (hasCurrentPlaySubscription && subscription.plan === 'pro_unlimited_yearly') ||
                     purchasesLocked ||
                     purchaseLoading !== null
                   }
                   onClick={() => void handlePurchase('pro-unlimited-yearly')}
-                  className="w-full py-2 px-3 bg-stone-900 text-stone-500 text-[11px] font-semibold rounded-xl border border-stone-800 font-mono cursor-not-allowed"
+                  className="w-full py-2 px-3 bg-stone-900 text-white text-[11px] font-semibold rounded-xl border border-stone-800 font-mono disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   {purchaseButtonLabel('pro-unlimited-yearly', 'pro_unlimited_yearly')}
                 </button>

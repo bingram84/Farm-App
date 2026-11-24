@@ -96,3 +96,17 @@ test('preserves verified lifetime access after a trial expires', async () => {
   assert.equal(subscription.lifetimeAccess, true);
   assert.equal(subscription.googlePlayLifetimePurchaseTokenHash, 'server-only-token-hash');
 });
+
+test('preserves a scheduled plan change while the current plan is active', async () => {
+  const db = createFakeDatabase({
+    plan: 'pro_unlimited',
+    status: 'active',
+    currentPeriodEnd: '2026-02-01T00:00:00.000Z',
+    autoRenew: false,
+    billingVerified: true,
+    pendingPlan: 'basic',
+  });
+  const subscription = await ensureSubscription(db, 'alice', new Date('2026-01-01T00:00:00.000Z'));
+  assert.equal(subscription.plan, 'pro_unlimited');
+  assert.equal(subscription.pendingPlan, 'basic');
+});

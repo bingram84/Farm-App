@@ -10,6 +10,9 @@ import {
   GooglePlayBilling,
   GooglePlayProduct,
   GooglePlayPurchase,
+  getPlanForProduct,
+  getReplacementMode,
+  getSubscriptionProduct,
 } from '../utils/googlePlayBilling';
 
 interface GooglePlayConfig {
@@ -111,6 +114,8 @@ function isSubscriptionState(value: unknown): value is SubscriptionState {
     typeof candidate.currentPeriodEnd === 'string' &&
     typeof candidate.autoRenew === 'boolean' &&
     (candidate.billingVerified === undefined || typeof candidate.billingVerified === 'boolean') &&
+    (candidate.pendingPlan === undefined ||
+      (typeof candidate.pendingPlan === 'string' && plans.includes(candidate.pendingPlan as SubscriptionPlan))) &&
     (candidate.lifetimeAccess === undefined || typeof candidate.lifetimeAccess === 'boolean');
 }
 
@@ -379,6 +384,7 @@ export const SubscriptionProvider: React.FC<{ children: ReactNode }> = ({ childr
     try {
       const user = auth.currentUser;
       if (!user) throw new Error('Sign in with Google before purchasing a subscription.');
+      const currentRequestId = requestId.current;
       if (isLifetimeAccess) throw new Error('Lifetime access is already active on this account.');
       if (!googlePlayConfig.configured) throw new Error('Google Play purchases are not configured yet.');
       if (Capacitor.getPlatform() !== 'android' || !Capacitor.isPluginAvailable('GooglePlayBilling')) {
@@ -391,9 +397,6 @@ export const SubscriptionProvider: React.FC<{ children: ReactNode }> = ({ childr
         subscription.billingVerified === true &&
         ['active', 'canceled'].includes(subscription.status) &&
         Date.parse(subscription.currentPeriodEnd) > nowMs;
-      if (hasCurrentPlaySubscription) {
-        throw new Error('You already have a Google Play subscription. Manage or change it in Google Play before choosing another plan.');
-      }
       if (
         subscription.plan === 'trial' &&
         subscription.status === 'trialing' &&
@@ -402,20 +405,52 @@ export const SubscriptionProvider: React.FC<{ children: ReactNode }> = ({ childr
         throw new Error('Your 14-day trial is active. You can choose a paid plan after it ends.');
       }
 
+      let replacement: { oldProductId: string; oldPurchaseToken: string; mode: 'immediate' | 'deferred' } | undefined;
+      if (hasCurrentPlaySubscription) {
+        const currentProduct = getSubscriptionProduct(subscription.plan);
+        const targetPlan = getPlanForProduct(product.productId);
+        if (!currentProduct || !targetPlan) throw new Error('The current subscription plan is not supported.');
+        if (subscription.pendingPlan) {
+          throw new Error('A plan change is already scheduled. Manage it in Google Play subscriptions.');
+        }
+        const restored = await GooglePlayBilling.restorePurchases();
+        const currentPurchase = restored.purchases.find((item) =>
+          item.productId === currentProduct.productId && item.state === 'purchased'
+        );
+        if (!currentPurchase) {
+          throw new Error('The current subscription was not found on this Google Play account. Use the account that purchased it.');
+        }
+        const current = await verifyGooglePlayPurchase(user, currentPurchase);
+        if (requestId.current !== currentRequestId) throw new Error('The signed-in account changed during the purchase.');
+        applyLoadedSubscription(current, currentRequestId);
+        if (current.subscription.plan !== subscription.plan || current.subscription.pendingPlan) {
+          throw new Error('Your subscription has changed. Review the current plan before trying again.');
+        }
+        replacement = {
+          oldProductId: currentPurchase.productId,
+          oldPurchaseToken: currentPurchase.purchaseToken,
+          mode: getReplacementMode(current.subscription.plan, targetPlan),
+        };
+      }
+
       const result = await GooglePlayBilling.purchase({
         productId: product.productId,
         basePlanId,
         offerToken: product.offerToken,
         firebaseUid: user.uid,
+        replacement,
       });
-      const purchase = result.purchases.find((item) => item.productId === product.productId);
+      if (requestId.current !== currentRequestId) throw new Error('The signed-in account changed during the purchase.');
+      const purchase = result.purchases.find((item) => replacement
+        ? item.purchaseToken !== replacement.oldPurchaseToken && Boolean(getPlanForProduct(item.productId))
+        : item.productId === product.productId);
       if (!purchase) throw new Error('Google Play did not return a subscription purchase.');
       if (purchase.state === 'pending') {
         throw new Error('Your payment is pending. The subscription will activate after Google confirms it.');
       }
 
       const verified = await verifyGooglePlayPurchase(user, purchase);
-      applyLoadedSubscription(verified, requestId.current);
+      applyLoadedSubscription(verified, currentRequestId);
     } catch (error) {
       if (!(error && typeof error === 'object' && 'code' in error && error.code === 'PURCHASE_CANCELED')) {
         const message = error instanceof Error ? error.message : 'The subscription purchase could not be completed.';

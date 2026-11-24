@@ -48,21 +48,31 @@ function preserveLifetimeAccess(subscription, existing = {}) {
   ) {
     subscription.lifetimeAccess = true;
     subscription.googlePlayLifetimePurchaseTokenHash = existing.googlePlayLifetimePurchaseTokenHash;
+    if (typeof existing.googlePlayLifetimeOrderId === 'string') {
+      subscription.googlePlayLifetimeOrderId = existing.googlePlayLifetimeOrderId.slice(0, 128);
+    }
   }
   return subscription;
 }
 
 function mapPurchaseToSubscription(purchase, productId, uid, now = new Date()) {
-  const product = PRODUCT_CATALOG[productId];
-  if (!product) {
+  if (!PRODUCT_CATALOG[productId]) {
     throw new GooglePlayVerificationError('This subscription product is not supported');
   }
   if (purchase.externalAccountIdentifiers?.obfuscatedExternalAccountId !== hashValue(uid)) {
     throw new GooglePlayVerificationError('This purchase belongs to a different app account', 403);
   }
 
-  const lineItem = purchase.lineItems?.find((item) => item.productId === productId);
-  if (!lineItem) throw new GooglePlayVerificationError('The purchase does not contain the selected product');
+  if (!purchase.lineItems?.some((item) => item.productId === productId)) {
+    throw new GooglePlayVerificationError('The purchase does not contain the selected product');
+  }
+  const lineItem = purchase.lineItems.find((item) =>
+    PRODUCT_CATALOG[item.productId] && Date.parse(item.expiryTime || '') > now.getTime()
+  );
+  if (!ENTITLED_STATES.has(purchase.subscriptionState) || !lineItem) {
+    throw new GooglePlayVerificationError('This subscription is not currently active', 402);
+  }
+  const product = PRODUCT_CATALOG[lineItem.productId];
   if (lineItem.offerDetails?.basePlanId !== product.basePlanId) {
     throw new GooglePlayVerificationError('The purchase is not associated with a supported subscription plan');
   }
@@ -82,9 +92,12 @@ function mapPurchaseToSubscription(purchase, productId, uid, now = new Date()) {
     trialStartDate: '',
     trialEndDate: '',
     currentPeriodEnd: new Date(expiryTime).toISOString(),
-    googlePlayOrderId: typeof purchase.latestOrderId === 'string'
-      ? purchase.latestOrderId.slice(0, 128)
-      : undefined,
+    ...(typeof purchase.latestOrderId === 'string'
+      ? { googlePlayOrderId: purchase.latestOrderId.slice(0, 128) }
+      : {}),
+    ...(PRODUCT_CATALOG[lineItem.deferredItemReplacement?.productId]
+      ? { pendingPlan: PRODUCT_CATALOG[lineItem.deferredItemReplacement.productId].plan }
+      : {}),
     autoRenew: lineItem.autoRenewingPlan?.autoRenewEnabled === true,
     billingVerified: true,
   };
@@ -143,6 +156,13 @@ async function acknowledgePurchase(publisher, productId, purchaseToken, packageN
   });
 }
 
+function acknowledgementProductId(purchase, fallbackProductId) {
+  const replacementId = purchase.lineItems?.find((item) =>
+    PRODUCT_CATALOG[item.deferredItemReplacement?.productId]
+  )?.deferredItemReplacement.productId;
+  return replacementId || fallbackProductId;
+}
+
 async function acknowledgeLifetimePurchase(
   publisher,
   purchaseToken,
@@ -177,14 +197,45 @@ async function verifyAndStorePurchase({
   const purchaseTokenHash = hashValue(purchaseToken);
   const tokenRef = db.collection('googlePlayPurchaseTokens').doc(purchaseTokenHash);
   const subscriptionRef = db.collection('subscriptions').doc(uid);
+  const linkedToken = subscriptionData.linkedPurchaseToken;
+  const linkedTokenHash = typeof linkedToken === 'string' && linkedToken
+    ? hashValue(linkedToken)
+    : null;
+  if (linkedTokenHash === purchaseTokenHash) {
+    throw new GooglePlayVerificationError('Invalid linked subscription purchase');
+  }
+  const linkedTokenRef = linkedTokenHash
+    ? db.collection('googlePlayPurchaseTokens').doc(linkedTokenHash)
+    : null;
+  if (linkedTokenRef && !(await linkedTokenRef.get()).exists) {
+    const previousPurchase = await getPlayPurchase(publisher, linkedToken, packageName);
+    if (previousPurchase.externalAccountIdentifiers?.obfuscatedExternalAccountId !== hashValue(uid)) {
+      throw new GooglePlayVerificationError('The previous subscription belongs to a different app account', 403);
+    }
+  }
+  let updatedSubscription;
 
   await db.runTransaction(async (transaction) => {
     const existingToken = await transaction.get(tokenRef);
     if (existingToken.exists && existingToken.data().uid !== uid) {
       throw new GooglePlayVerificationError('This purchase is already linked to another app account', 409);
     }
+    if (existingToken.exists && existingToken.data().supersededBy) {
+      throw new GooglePlayVerificationError('This subscription has been replaced', 409);
+    }
+    const linkedSnapshot = linkedTokenRef ? await transaction.get(linkedTokenRef) : null;
+    if (linkedSnapshot?.exists && linkedSnapshot.data().uid !== uid) {
+      throw new GooglePlayVerificationError('The previous subscription belongs to a different app account', 409);
+    }
+    if (linkedSnapshot?.exists && linkedSnapshot.data().supersededBy &&
+        linkedSnapshot.data().supersededBy !== purchaseTokenHash) {
+      throw new GooglePlayVerificationError('The previous subscription has already been replaced', 409);
+    }
     const existingSubscription = await transaction.get(subscriptionRef);
 
+    if (linkedTokenRef) {
+      transaction.set(linkedTokenRef, { uid, supersededBy: purchaseTokenHash }, { merge: true });
+    }
     transaction.set(tokenRef, {
       uid,
       purchaseToken,
@@ -192,20 +243,20 @@ async function verifyAndStorePurchase({
       basePlanId,
       updatedAt: now.toISOString(),
     });
-    transaction.set(
-      subscriptionRef,
-      preserveLifetimeAccess(
-        { ...subscription, googlePlayPurchaseTokenHash: purchaseTokenHash },
-        existingSubscription.exists ? existingSubscription.data() : {}
-      )
+    updatedSubscription = preserveLifetimeAccess(
+      { ...subscription, googlePlayPurchaseTokenHash: purchaseTokenHash },
+      existingSubscription.exists ? existingSubscription.data() : {}
     );
+    transaction.set(subscriptionRef, updatedSubscription);
   });
 
   if (subscriptionData.acknowledgementState !== 'ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED') {
-    await acknowledgePurchase(publisher, productId, purchaseToken, packageName);
+    await acknowledgePurchase(
+      publisher, acknowledgementProductId(subscriptionData, productId), purchaseToken, packageName
+    );
   }
 
-  return subscription;
+  return publicSubscription(updatedSubscription);
 }
 
 async function verifyAndStoreLifetimePurchase({
@@ -278,24 +329,29 @@ async function refreshStoredSubscription({ db, publisher, uid, now = new Date(),
   const purchase = await getPlayPurchase(publisher, purchaseToken, packageName);
   let updatedSubscription;
   try {
-    updatedSubscription = mapPurchaseToSubscription(purchase, productId, uid, now);
+    const activeProductId = purchase.lineItems?.find((item) =>
+      PRODUCT_CATALOG[item.productId] && Date.parse(item.expiryTime || '') > now.getTime()
+    )?.productId;
+    updatedSubscription = mapPurchaseToSubscription(purchase, activeProductId || productId, uid, now);
   } catch (error) {
     if (!(error instanceof GooglePlayVerificationError) || error.status !== 402) throw error;
     updatedSubscription = createFreeSubscription(subscriptionSnapshot.data());
   }
 
-  await subscriptionRef.set(
-    preserveLifetimeAccess(
+  await db.runTransaction(async (transaction) => {
+    const currentSnapshot = await transaction.get(subscriptionRef);
+    if (!currentSnapshot.exists || currentSnapshot.data().googlePlayPurchaseTokenHash !== tokenHash) return;
+    transaction.set(subscriptionRef, preserveLifetimeAccess(
       { ...updatedSubscription, googlePlayPurchaseTokenHash: tokenHash },
-      subscriptionSnapshot.data() || {}
-    )
-  );
+      currentSnapshot.data()
+    ));
+  });
 
   if (
     updatedSubscription.billingVerified &&
     purchase.acknowledgementState !== 'ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED'
   ) {
-    await acknowledgePurchase(publisher, productId, purchaseToken, packageName);
+    await acknowledgePurchase(publisher, acknowledgementProductId(purchase, productId), purchaseToken, packageName);
   }
 }
 
