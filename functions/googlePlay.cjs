@@ -108,9 +108,9 @@ function mapLifetimePurchase(purchase, productId, uid) {
   }
   return {
     lifetimeAccess: true,
-    googlePlayLifetimeOrderId: typeof purchase.orderId === 'string'
-      ? purchase.orderId.slice(0, 128)
-      : undefined,
+    ...(typeof purchase.orderId === 'string'
+      ? { googlePlayLifetimeOrderId: purchase.orderId.slice(0, 128) }
+      : {}),
   };
 }
 

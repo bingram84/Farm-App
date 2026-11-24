@@ -36,6 +36,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(GooglePlayBillingPlugin.class);
+        registerPlugin(BannerLayoutPlugin.class);
         super.onCreate(savedInstanceState);
 
         // Explicitly request audio recording permission for Hey Google voice recognition

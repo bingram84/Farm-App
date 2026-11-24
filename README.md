@@ -42,7 +42,7 @@ For complimentary permanent access, create a non-consumable one-time in-app prod
 
 ## AdMob Banners
 
-The Android app displays an adaptive AdMob banner for every account tier. Google UMP consent is checked before ads are requested; publish the applicable consent and privacy messages in AdMob **Privacy & messaging**. A **Privacy choices** entry point appears when UMP requires one. AdMob banners are native Android overlays; the web/PWA keeps its existing banner placement and does not request AdMob ads.
+The Android app displays an adaptive AdMob banner for every account tier. Google UMP consent is checked before ads are requested; publish the applicable consent and privacy messages in AdMob **Privacy & messaging**. A **Privacy choices** entry point appears when UMP requires one. The Android web view is sized below the native banner so navigation and dialogs remain accessible; the web/PWA keeps its existing banner placement and does not request AdMob ads.
 
 Run `npm run cap:build` for Google test ads. Build the production Android assets with `npm run cap:build:release` to use the production banner unit. Before publishing, complete the Google Play Data safety disclosures for the Google Mobile Ads SDK and verify the app-ads.txt setup in AdMob. Test the production unit only with real releases and never click your own live ads.
 
@@ -71,6 +71,8 @@ The farm name and icon are account settings and sync to signed-in devices. Uploa
 The installed Android app uses web assets bundled into its APK; deploying the website does not update an installed APK. After web or sync changes, run `npm run cap:build`, then build and distribute a new Android APK.
 
 Android release signing credentials are kept locally in `android/keystore.properties`, and the upload keystore belongs at `android/app/upload-keystore.jks`. Neither file is tracked by Git. To make a signed release, restore the upload keystore and create `android/keystore.properties` with `storeFile=app/upload-keystore.jks`, `storePassword`, `keyAlias`, and `keyPassword` values. Without these local files, release signing is not configured.
+
+Android release builds use R8 code shrinking and obfuscation; debug builds do not. Test the optimized release before publishing, and retain its matching `android/app/build/outputs/mapping/release/mapping.txt` for decoding crash reports. Google Play receives the mapping with the Android App Bundle.
 
 Farm activity attribution is optional and device-specific. A signed-in user can set a farm profile name from the Google account menu; that name is attached to new activity entries so team members sharing the account can see who added or changed a record. Publish the activity-log index with `npx firebase-tools deploy --only firestore:indexes` before using the activity list.
 

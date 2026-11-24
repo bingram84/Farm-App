@@ -1,5 +1,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
+const { initializeApp, deleteApp } = require('firebase-admin/app');
+const { getFirestore } = require('firebase-admin/firestore');
 const {
   GooglePlayVerificationError,
   GOOGLE_PLAY_LIFETIME_PRODUCT_ID,
@@ -351,6 +353,30 @@ test('stores and acknowledges a lifetime purchase while binding the token to one
     publisher.calls.map((call) => call.method),
     ['product-get', 'product-acknowledge']
   );
+});
+
+test('stores a lifetime purchase without an order ID as valid Firestore data', async () => {
+  const db = createFakeDatabase();
+  const publisher = createPublisher({
+    purchaseState: 0,
+    acknowledgementState: 1,
+  });
+  await verifyAndStoreLifetimePurchase({
+    db,
+    publisher,
+    uid: 'alice',
+    productId: GOOGLE_PLAY_LIFETIME_PRODUCT_ID,
+    purchaseToken,
+    now,
+  });
+
+  const subscription = db.subscriptions.get('alice');
+  assert.equal(subscription.lifetimeAccess, true);
+  assert.equal('googlePlayLifetimeOrderId' in subscription, false);
+  const app = initializeApp({ projectId: 'validation-only' }, 'billing-validation');
+  const firestore = getFirestore(app);
+  assert.doesNotThrow(() => firestore.batch().set(firestore.doc('subscriptions/alice'), subscription));
+  await deleteApp(app);
 });
 
 test('does not allow a lifetime promo token to be claimed by a different account', async () => {

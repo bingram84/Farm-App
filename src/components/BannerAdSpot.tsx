@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
-import { Capacitor } from '@capacitor/core';
+import React, { useState, useEffect, useRef } from 'react';
+import { Capacitor, registerPlugin } from '@capacitor/core';
+import type { PluginListenerHandle } from '@capacitor/core';
 import {
   AdMob,
   AdmobConsentStatus,
@@ -44,12 +45,13 @@ const TEST_BANNER_AD_ID = 'ca-app-pub-3940256099942544/6300978111';
 const PRODUCTION_BANNER_AD_ID = 'ca-app-pub-1781959429664740/7194711619';
 const useTestAds = import.meta.env.VITE_ADMOB_USE_TEST_ADS !== 'false';
 let admobInitialization: Promise<void> | undefined;
+const BannerLayout = registerPlugin<{ setHeight(options: { height: number }): Promise<void> }>('BannerLayout');
 
 const getBannerOptions = () => ({
   adId: useTestAds ? TEST_BANNER_AD_ID : PRODUCTION_BANNER_AD_ID,
   adSize: BannerAdSize.ADAPTIVE_BANNER,
   position: BannerAdPosition.TOP_CENTER,
-  margin: 64,
+  margin: 0,
   isTesting: useTestAds
 });
 
@@ -66,25 +68,58 @@ const initializeAdMob = () => {
 const AndroidAdMobBannerSpot: React.FC<{ className?: string }> = ({ className = '' }) => {
   const [privacyOptionsRequired, setPrivacyOptionsRequired] = useState(false);
   const [privacyOptionsPending, setPrivacyOptionsPending] = useState(false);
+  const bannerVisible = useRef(false);
+  const active = useRef(false);
+  const operations = useRef<Promise<void>>(Promise.resolve());
+
+  const enqueue = (operation: () => Promise<void>, context: string) => {
+    operations.current = operations.current.then(operation).catch((error: unknown) => {
+      reportError(error, 'third_party', context);
+    });
+    return operations.current;
+  };
+
+  const showBanner = async () => {
+    if (bannerVisible.current) return;
+    const options = getBannerOptions();
+    await AdMob.prepareBanner(options);
+    if (!active.current) return;
+    const { height } = await AdMob.getAdaptiveBannerSize();
+    if (!active.current) return;
+    await BannerLayout.setHeight({ height });
+    if (!active.current) return;
+    try {
+      await AdMob.showBanner(options);
+      bannerVisible.current = true;
+    } catch (error) {
+      await AdMob.removeBanner();
+      await BannerLayout.setHeight({ height: 0 });
+      throw error;
+    }
+  };
 
   useEffect(() => {
-    let active = true;
+    active.current = true;
+    const listeners: PluginListenerHandle[] = [];
 
     const requestAndShowBanner = async () => {
-      let consentInfo = await AdMob.requestConsentInfo();
-      if (consentInfo.isConsentFormAvailable && consentInfo.status === AdmobConsentStatus.REQUIRED) {
-        consentInfo = await AdMob.showConsentForm();
-      }
-
-      if (!active) return;
-      setPrivacyOptionsRequired(
-        consentInfo.privacyOptionsRequirementStatus === 'REQUIRED'
-      );
-      if (!consentInfo.canRequestAds) return;
-
-      await initializeAdMob();
-      if (!active) return;
-      await AdMob.addListener(BannerAdPluginEvents.FailedToLoad, (error) => {
+      const sizeListener = await AdMob.addListener(BannerAdPluginEvents.SizeChanged, ({ height }) => {
+        if (!active.current) return;
+        void enqueue(async () => {
+          if (!active.current) return;
+          try {
+            await BannerLayout.setHeight({ height });
+          } catch (error) {
+            await AdMob.removeBanner();
+            bannerVisible.current = false;
+            throw error;
+          }
+        }, 'admob_banner_layout');
+      });
+      listeners.push(sizeListener);
+      if (!active.current) return;
+      const errorListener = await AdMob.addListener(BannerAdPluginEvents.FailedToLoad, (error) => {
+        bannerVisible.current = false;
         reportError(
           new Error(`AdMob banner failed to load: ${error.message}`),
           'third_party',
@@ -92,15 +127,42 @@ const AndroidAdMobBannerSpot: React.FC<{ className?: string }> = ({ className = 
           String(error.code)
         );
       });
-      await AdMob.showBanner(getBannerOptions());
+      listeners.push(errorListener);
+      if (!active.current) return;
+
+      let consentInfo = await AdMob.requestConsentInfo();
+      if (consentInfo.isConsentFormAvailable && consentInfo.status === AdmobConsentStatus.REQUIRED) {
+        consentInfo = await AdMob.showConsentForm();
+      }
+
+      if (!active.current) return;
+      setPrivacyOptionsRequired(
+        consentInfo.privacyOptionsRequirementStatus === 'REQUIRED'
+      );
+      if (!consentInfo.canRequestAds) return;
+
+      await initializeAdMob();
+      if (!active.current) return;
+      await enqueue(showBanner, 'admob_banner_setup');
     };
 
-    void requestAndShowBanner().catch((error: unknown) => {
+    const setup = requestAndShowBanner().catch((error: unknown) => {
       reportError(error, 'third_party', 'admob_banner_setup');
     });
 
     return () => {
-      active = false;
+      active.current = false;
+      void setup.then(() => enqueue(async () => {
+        try {
+          for (const listener of listeners) {
+            await listener.remove();
+          }
+        } finally {
+          await AdMob.removeBanner();
+          bannerVisible.current = false;
+          await BannerLayout.setHeight({ height: 0 });
+        }
+      }, 'admob_banner_cleanup'));
     };
   }, []);
 
@@ -114,9 +176,13 @@ const AndroidAdMobBannerSpot: React.FC<{ className?: string }> = ({ className = 
       );
       if (consentInfo.canRequestAds) {
         await initializeAdMob();
-        await AdMob.showBanner(getBannerOptions());
+        await enqueue(showBanner, 'admob_banner_setup');
       } else {
-        await AdMob.hideBanner();
+        await enqueue(async () => {
+          await AdMob.removeBanner();
+          bannerVisible.current = false;
+          await BannerLayout.setHeight({ height: 0 });
+        }, 'admob_banner_remove');
       }
     } catch (error) {
       reportError(error, 'third_party', 'admob_privacy_options');
@@ -127,7 +193,6 @@ const AndroidAdMobBannerSpot: React.FC<{ className?: string }> = ({ className = 
 
   return (
     <div className={`w-full px-3 ${className}`}>
-      <div aria-label="Advertisement" className="min-h-[90px]" />
       {privacyOptionsRequired && (
         <div className="flex justify-end pb-1">
           <button
