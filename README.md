@@ -40,6 +40,16 @@ Use the USD prices as the US base prices and let Google Play convert them for ot
 
 For complimentary permanent access, create a non-consumable one-time in-app product with ID `qk_farm_lifetime_access`, then generate one-time promo codes for that product in Play Console. Do not create a subscription promo code for lifetime access; subscription codes only grant a trial. Recipients should sign in to the app account they want to receive access on, redeem the code through Google Play, and reopen the Android app. The server verifies the purchase and binds its token to the first Firebase account that claims it; lifetime access then follows that account across devices. This product is not offered as a regular purchase in the app.
 
+## AdMob Banners
+
+The Android app displays an adaptive AdMob banner for every account tier. Google UMP consent is checked before ads are requested; publish the applicable consent and privacy messages in AdMob **Privacy & messaging**. A **Privacy choices** entry point appears when UMP requires one. AdMob banners are native Android overlays; the web/PWA keeps its existing banner placement and does not request AdMob ads.
+
+Run `npm run cap:build` for Google test ads. Build the production Android assets with `npm run cap:build:release` to use the production banner unit. Before publishing, complete the Google Play Data safety disclosures for the Google Mobile Ads SDK and verify the app-ads.txt setup in AdMob. Test the production unit only with real releases and never click your own live ads.
+
+## Dependency Security
+
+The root `overrides` keep Firebase Firestore and Workbox on patched `@grpc/grpc-js` and `glob` versions while their current dependency ranges still select vulnerable versions. Retain these overrides until upstream ranges are updated, and rerun `npm audit` after dependency changes. Spreadsheet imports use the SheetJS-compatible `@e965/xlsx` fork because the existing `xlsx@0.18.5` package has no published fix; `.xls` and `.xlsx` parsing should be checked when changing that dependency.
+
 ## Error Monitoring
 
 The app sends sanitized production error diagnostics to Sentry only when `VITE_SENTRY_DSN` is configured. Create a Sentry project, then add its client DSN to the production environment used for web and Android builds. Optionally set `VITE_APP_VERSION` to label events by release. Do not put server secrets in Vite environment variables.

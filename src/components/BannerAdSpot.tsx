@@ -1,4 +1,13 @@
 import React, { useState, useEffect } from 'react';
+import { Capacitor } from '@capacitor/core';
+import {
+  AdMob,
+  AdmobConsentStatus,
+  BannerAdPluginEvents,
+  BannerAdPosition,
+  BannerAdSize
+} from '@capacitor-community/admob';
+import { reportError } from '../utils/errorReporting';
 import { 
   Megaphone, 
   ExternalLink, 
@@ -30,6 +39,110 @@ interface SponsorCampaign {
   icon: 'tractor' | 'wheat' | 'shield';
   linkUrl: string;
 }
+
+const TEST_BANNER_AD_ID = 'ca-app-pub-3940256099942544/6300978111';
+const PRODUCTION_BANNER_AD_ID = 'ca-app-pub-1781959429664740/7194711619';
+const useTestAds = import.meta.env.VITE_ADMOB_USE_TEST_ADS !== 'false';
+let admobInitialization: Promise<void> | undefined;
+
+const getBannerOptions = () => ({
+  adId: useTestAds ? TEST_BANNER_AD_ID : PRODUCTION_BANNER_AD_ID,
+  adSize: BannerAdSize.ADAPTIVE_BANNER,
+  position: BannerAdPosition.TOP_CENTER,
+  margin: 64,
+  isTesting: useTestAds
+});
+
+const initializeAdMob = () => {
+  if (!admobInitialization) {
+    admobInitialization = AdMob.initialize().catch((error: unknown) => {
+      admobInitialization = undefined;
+      throw error;
+    });
+  }
+  return admobInitialization;
+};
+
+const AndroidAdMobBannerSpot: React.FC<{ className?: string }> = ({ className = '' }) => {
+  const [privacyOptionsRequired, setPrivacyOptionsRequired] = useState(false);
+  const [privacyOptionsPending, setPrivacyOptionsPending] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+
+    const requestAndShowBanner = async () => {
+      let consentInfo = await AdMob.requestConsentInfo();
+      if (consentInfo.isConsentFormAvailable && consentInfo.status === AdmobConsentStatus.REQUIRED) {
+        consentInfo = await AdMob.showConsentForm();
+      }
+
+      if (!active) return;
+      setPrivacyOptionsRequired(
+        consentInfo.privacyOptionsRequirementStatus === 'REQUIRED'
+      );
+      if (!consentInfo.canRequestAds) return;
+
+      await initializeAdMob();
+      if (!active) return;
+      await AdMob.addListener(BannerAdPluginEvents.FailedToLoad, (error) => {
+        reportError(
+          new Error(`AdMob banner failed to load: ${error.message}`),
+          'third_party',
+          'admob_banner_load',
+          String(error.code)
+        );
+      });
+      await AdMob.showBanner(getBannerOptions());
+    };
+
+    void requestAndShowBanner().catch((error: unknown) => {
+      reportError(error, 'third_party', 'admob_banner_setup');
+    });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const showPrivacyOptions = async () => {
+    setPrivacyOptionsPending(true);
+    try {
+      await AdMob.showPrivacyOptionsForm();
+      const consentInfo = await AdMob.requestConsentInfo();
+      setPrivacyOptionsRequired(
+        consentInfo.privacyOptionsRequirementStatus === 'REQUIRED'
+      );
+      if (consentInfo.canRequestAds) {
+        await initializeAdMob();
+        await AdMob.showBanner(getBannerOptions());
+      } else {
+        await AdMob.hideBanner();
+      }
+    } catch (error) {
+      reportError(error, 'third_party', 'admob_privacy_options');
+    } finally {
+      setPrivacyOptionsPending(false);
+    }
+  };
+
+  return (
+    <div className={`w-full px-3 ${className}`}>
+      <div aria-label="Advertisement" className="min-h-[90px]" />
+      {privacyOptionsRequired && (
+        <div className="flex justify-end pb-1">
+          <button
+            type="button"
+            onClick={showPrivacyOptions}
+            disabled={privacyOptionsPending}
+            className="text-xs text-stone-600 underline underline-offset-2 disabled:opacity-50"
+          >
+            Privacy choices
+          </button>
+        </div>
+      )}
+    </div>
+  );
+};
 
 const DEFAULT_CAMPAIGNS: SponsorCampaign[] = [
   {
@@ -73,7 +186,7 @@ const DEFAULT_CAMPAIGNS: SponsorCampaign[] = [
   }
 ];
 
-export const BannerAdSpot: React.FC<BannerAdSpotProps> = ({
+const WebBannerAdSpot: React.FC<BannerAdSpotProps> = ({
   placement = 'top-leaderboard',
   className = ''
 }) => {
@@ -454,4 +567,11 @@ export const BannerAdSpot: React.FC<BannerAdSpotProps> = ({
 
     </div>
   );
+};
+
+export const BannerAdSpot: React.FC<BannerAdSpotProps> = (props) => {
+  if (Capacitor.getPlatform() === 'android') {
+    return <AndroidAdMobBannerSpot className={props.className} />;
+  }
+  return <WebBannerAdSpot {...props} />;
 };
