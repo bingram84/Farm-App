@@ -6,6 +6,8 @@ const { onRequest } = require('firebase-functions/v2/https');
 const { defineSecret, defineString } = require('firebase-functions/params');
 const express = require('express');
 const { ensureSubscription } = require('./subscription.cjs');
+const { reserveInterstitial } = require('./adReservations.cjs');
+const { AnimalWriteError, writeAnimals } = require('./animalWrites.cjs');
 const {
   GOOGLE_PLAY_LIFETIME_PRODUCT_ID,
   GOOGLE_PLAY_PACKAGE_NAME,
@@ -22,6 +24,7 @@ const { google } = require('googleapis');
 
 const geminiApiKey = defineSecret('GEMINI_API_KEY');
 const googlePlayBillingEnabled = defineString('GOOGLE_PLAY_BILLING_ENABLED', { default: 'false' });
+const freeTierEnabled = defineString('FREE_TIER_ENABLED', { default: 'false' });
 const projectId = process.env.GCLOUD_PROJECT || process.env.GCP_PROJECT;
 let androidPublisher;
 
@@ -51,6 +54,7 @@ app.use((req, res, next) => {
   if (req.method === 'OPTIONS') return res.sendStatus(origin && allowedOrigins.has(origin) ? 204 : 403);
   return next();
 });
+app.use('/api/animals', express.json({ limit: '2mb' }));
 app.use(express.json({ limit: '32kb' }));
 
 async function requireFirebaseUser(req, res, next) {
@@ -95,11 +99,46 @@ app.post('/api/subscription/ensure-trial', async (_req, res) => {
         console.error('Google Play lifetime access refresh failed:', error?.code || error?.name || 'unknown');
       }
     }
-    const subscription = await ensureSubscription(db, res.locals.userId, serverNow);
+    const subscription = await ensureSubscription(db, res.locals.userId, serverNow, {
+      freeTierEnabled: freeTierEnabled.value() === 'true',
+    });
     return res.json({ subscription: publicSubscription(subscription), serverNow: serverNow.toISOString() });
   } catch (error) {
     console.error('Unable to load subscription state:', error);
     return res.status(500).json({ error: 'Subscription status could not be loaded' });
+  }
+});
+
+app.post('/api/ads/reserve-interstitial', async (_req, res) => {
+  try {
+    const now = new Date();
+    const result = await reserveInterstitial(getFirestore(), res.locals.userId, now, {
+      freeTierEnabled: freeTierEnabled.value() === 'true',
+    });
+    return res.json({ ...result, serverNow: now.toISOString() });
+  } catch (error) {
+    console.error('Unable to reserve an interstitial:', error);
+    return res.status(500).json({ error: 'Interstitial reservation failed' });
+  }
+});
+
+app.post('/api/animals/:operation', async (req, res) => {
+  const { operation } = req.params;
+  if (operation !== 'create' && operation !== 'restore') {
+    return res.status(404).json({ error: 'Unknown animal operation' });
+  }
+  try {
+    const result = await writeAnimals(getFirestore(), res.locals.userId, req.body?.animals, {
+      restore: operation === 'restore',
+      merge: operation === 'restore' && req.body?.merge === true,
+      freeTierEnabled: freeTierEnabled.value() === 'true',
+      actorName: req.body?.actorName,
+    });
+    return res.json(result);
+  } catch (error) {
+    if (error instanceof AnimalWriteError) return res.status(error.status).json({ error: error.message });
+    console.error('Unable to write animal records:', error);
+    return res.status(500).json({ error: 'Animal records could not be saved' });
   }
 });
 

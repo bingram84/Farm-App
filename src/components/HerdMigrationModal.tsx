@@ -83,6 +83,7 @@ export const HerdMigrationModal: React.FC<HerdMigrationModalProps> = ({
 
   // Migration status
   const [isProcessing, setIsProcessing] = useState(false);
+  const [migrationError, setMigrationError] = useState<string | null>(null);
   const [migrationResult, setMigrationResult] = useState<{
     added: number;
     updated: number;
@@ -91,6 +92,7 @@ export const HerdMigrationModal: React.FC<HerdMigrationModalProps> = ({
   } | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const processingRef = useRef(false);
 
   // Lookup set of existing ear tags
   const existingTagsSet = useMemo(() => {
@@ -146,8 +148,11 @@ export const HerdMigrationModal: React.FC<HerdMigrationModalProps> = ({
   // Subscription calculation
   const totalIncoming = parsedPreviewRows.length;
   const currentTotal = animals.length;
-  const projectedTotal = currentTotal + (updateExistingOnTagMatch ? totalIncoming : totalIncoming);
-  const isExceedingLimit = maxAnimals !== Infinity && projectedTotal > maxAnimals;
+  const newIncoming = new Set(parsedPreviewRows
+    .map((row) => row.animal.tagNumber.trim().toUpperCase())
+    .filter((tag) => tag && !existingTagsSet.has(tag))).size;
+  const projectedTotal = currentTotal + newIncoming;
+  const isExceedingLimit = newIncoming > 0 && maxAnimals !== Infinity && projectedTotal > maxAnimals;
 
   // Handlers
   const handleDownloadTemplate = () => {
@@ -185,8 +190,8 @@ export const HerdMigrationModal: React.FC<HerdMigrationModalProps> = ({
     reader.readAsText(file);
   };
 
-  const handleExecuteMigration = () => {
-    if (parsedPreviewRows.length === 0) return;
+  const handleExecuteMigration = async () => {
+    if (parsedPreviewRows.length === 0 || processingRef.current) return;
 
     if (isExceedingLimit) {
       openSubscriptionModal();
@@ -194,10 +199,11 @@ export const HerdMigrationModal: React.FC<HerdMigrationModalProps> = ({
     }
 
     setIsProcessing(true);
-    setTimeout(() => {
-      try {
+    processingRef.current = true;
+    setMigrationError(null);
+    try {
         const animalsToMigrate = parsedPreviewRows.map(r => r.animal);
-        const result = batchAddAnimals(animalsToMigrate, {
+        const result = await batchAddAnimals(animalsToMigrate, {
           updateExistingOnTagMatch
         });
 
@@ -207,12 +213,13 @@ export const HerdMigrationModal: React.FC<HerdMigrationModalProps> = ({
           skipped: result.skipped,
           totalProcessed: result.totalProcessed
         });
-      } catch (err) {
-        console.error('Migration error:', err);
-      } finally {
-        setIsProcessing(false);
-      }
-    }, 400);
+    } catch (err) {
+      console.error('Migration error:', err);
+      setMigrationError(err instanceof Error ? err.message : 'The herd could not be migrated.');
+    } finally {
+      processingRef.current = false;
+      setIsProcessing(false);
+    }
   };
 
   const handleReset = () => {
@@ -258,6 +265,7 @@ export const HerdMigrationModal: React.FC<HerdMigrationModalProps> = ({
             </button>
             <button
               onClick={onClose}
+              disabled={isProcessing}
               className="p-1.5 text-emerald-200 hover:text-white rounded-lg hover:bg-white/10 transition-colors"
             >
               <X className="w-5 h-5" />
@@ -721,13 +729,16 @@ export const HerdMigrationModal: React.FC<HerdMigrationModalProps> = ({
                     </div>
                   </div>
 
+                  {migrationError && (
+                    <div role="alert" className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-900">{migrationError}</div>
+                  )}
                   {/* Limit warning if applicable */}
                   {isExceedingLimit && (
                     <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl flex items-center justify-between gap-3 text-amber-900">
                       <div className="flex items-center gap-2">
                         <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
                         <span>
-                          Adding {totalIncoming} animals will exceed your current plan limit ({maxAnimals} animals max). Upgrade to <strong>Pro Unlimited</strong> to migrate unrestricted herds.
+                          Adding {newIncoming} animals will exceed your current plan limit ({maxAnimals} animals max). Upgrade to <strong>Pro Unlimited</strong> to migrate unrestricted herds.
                         </span>
                       </div>
                       <button
@@ -816,6 +827,7 @@ export const HerdMigrationModal: React.FC<HerdMigrationModalProps> = ({
                 <button
                   type="button"
                   onClick={onClose}
+                  disabled={isProcessing}
                   className="px-4 py-2 rounded-xl text-xs font-semibold text-stone-600 hover:text-stone-900 hover:bg-stone-200/60 transition-colors"
                 >
                   Cancel

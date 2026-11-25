@@ -38,7 +38,11 @@ test('Firestore data is scoped to the signed-in owner and known collections', as
   const bob = testEnv.authenticatedContext('bob').firestore();
   const anonymous = testEnv.unauthenticatedContext().firestore();
 
-  await assertSucceeds(setDoc(doc(alice, 'animals', 'owned'), { ownerId: 'alice' }));
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), 'animals', 'owned'), { ownerId: 'alice' });
+  });
+  await assertFails(setDoc(doc(alice, 'animals', 'new'), { ownerId: 'alice' }));
+  await assertSucceeds(setDoc(doc(alice, 'animals', 'owned'), { ownerId: 'alice', tagNumber: 'updated' }));
   await assertFails(getDoc(doc(bob, 'animals', 'owned')));
   await assertFails(setDoc(doc(alice, 'animals', 'foreign'), { ownerId: 'bob' }));
   await assertFails(setDoc(doc(alice, 'privateData', 'hidden'), { ownerId: 'alice' }));
@@ -51,6 +55,9 @@ test('subscription documents remain server-managed and unavailable to clients', 
 
   await assertFails(getDoc(doc(alice, 'subscriptions', 'alice')));
   await assertFails(getDoc(doc(bob, 'subscriptions', 'alice')));
+  await assertFails(getDoc(doc(alice, 'animalWriteLocks', 'alice')));
+  await assertFails(setDoc(doc(alice, 'animalWriteLocks', 'alice'), { version: 0 }));
+  await assertFails(setDoc(doc(alice, 'interstitialReservations', 'alice'), { count: 0 }));
   await assertFails(getDoc(doc(alice, 'googlePlayPurchaseTokens', 'purchase-token-hash')));
   await assertFails(setDoc(doc(alice, 'subscriptions', 'alice'), {
     ownerId: 'alice',

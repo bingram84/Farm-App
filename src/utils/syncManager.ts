@@ -5,8 +5,10 @@
 
 import { doc, setDoc, deleteDoc } from 'firebase/firestore';
 import { onAuthStateChanged } from 'firebase/auth';
+import type { User } from 'firebase/auth';
 import { db, auth } from './googleAuth';
 import { reportError } from './errorReporting';
+import { writeAnimals } from './animalWrites';
 
 export interface PendingMutation {
   id: string;
@@ -25,7 +27,7 @@ const STORAGE_KEY = 'agricore_offline_sync_queue_v1';
 const LAST_SYNC_KEY = 'agricore_last_synced_at_v1';
 const FARM_PROFILE_KEY = 'qk_farm_local_operator';
 
-const getActorName = () => {
+export const getActorName = () => {
   try {
     const savedProfile = localStorage.getItem(FARM_PROFILE_KEY);
     if (savedProfile) {
@@ -152,7 +154,7 @@ class OfflineSyncManager {
   ) {
     const ownerId = auth.currentUser?.uid ?? null;
     if (!ownerId) return;
-    const mutationId = `${type}-${collectionName}-${docId}-${Date.now()}`;
+    const mutationId = `${type}-${collectionName}-${docId}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     
     // Replace existing pending mutation for same docId if present
     const existingIdx = this.queue.findIndex(
@@ -196,6 +198,7 @@ class OfflineSyncManager {
     this.notifyListeners();
 
     let syncedCount = 0;
+    let failed = false;
     const itemsToProcess = this.queue.filter((mutation) => mutation.ownerId === ownerId);
 
     for (const item of itemsToProcess) {
@@ -205,6 +208,10 @@ class OfflineSyncManager {
 
         if (item.type === 'delete') {
           await deleteDoc(docRef);
+        } else if (item.collectionName === 'animals') {
+          const user: User | null = auth.currentUser;
+          if (!user || user.uid !== ownerId) throw new Error('The signed-in account changed during synchronization.');
+          await writeAnimals(user, [{ ...item.data, id: item.docId }], 'restore', item.type === 'update');
         } else {
           const payload = {
             ...item.data,
@@ -228,6 +235,7 @@ class OfflineSyncManager {
         this.saveQueue();
         syncedCount++;
       } catch (error) {
+        failed = true;
         console.warn(`Offline sync attempt for mutation ${item.id}:`, error);
         reportError(error, 'sync', 'offline-queue-flush');
         // Increment retry count
@@ -250,7 +258,8 @@ class OfflineSyncManager {
     const nextOwnerId = auth.currentUser?.uid ?? null;
     if (
       nextOwnerId &&
-      nextOwnerId !== ownerId &&
+      (nextOwnerId !== ownerId || (!failed && syncedCount > 0)) &&
+      this.isOnline &&
       this.queue.some((mutation) => mutation.ownerId === nextOwnerId)
     ) {
       setTimeout(() => {

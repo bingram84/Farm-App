@@ -28,7 +28,8 @@ import { PhoneAppFrame } from './components/PhoneAppFrame';
 import { GoogleDocsReportModal } from './components/GoogleDocsReportModal';
 import { GoogleDriveModal } from './components/GoogleDriveModal';
 import { GoogleCalendarModal } from './components/GoogleCalendarModal';
-import { SubscriptionProvider } from './context/SubscriptionContext';
+import { SubscriptionProvider, useSubscription } from './context/SubscriptionContext';
+import { useAndroidInterstitial } from './hooks/useAndroidInterstitial';
 import { SubscriptionModal } from './components/SubscriptionModal';
 import { ClearDataModal } from './components/ClearDataModal';
 import { HerdMigrationModal } from './components/HerdMigrationModal';
@@ -45,6 +46,8 @@ declare global {
 
 function FarmApp() {
   const { farmName, animals, markNoteMigrated } = useFarm();
+  const { androidAdsAllowed, isSignedIn, isPro, isLifetimeAccess } = useSubscription();
+  const [adConsent, setAdConsent] = useState(false);
 
   const [activeTab, setActiveTab] = useState<ActiveTab>(() => {
     const requestedTab = new URLSearchParams(window.location.search).get('tab');
@@ -56,6 +59,11 @@ function FarmApp() {
       ? requestedTab as ActiveTab
       : 'dashboard';
   });
+  const navigateWithInterstitial = useAndroidInterstitial(
+    adConsent && androidAdsAllowed && isSignedIn && !isPro && !isLifetimeAccess,
+    activeTab,
+    setActiveTab
+  );
   const [isClearDataOpen, setIsClearDataOpen] = useState(false);
   const [isPCDownloadOpen, setIsPCDownloadOpen] = useState(false);
 
@@ -300,7 +308,7 @@ function FarmApp() {
         {/* Top Bar Contract Navigation */}
       <Navigation
         activeTab={activeTab}
-        setActiveTab={setActiveTab}
+        setActiveTab={navigateWithInterstitial}
         onOpenNewAnimal={handleOpenNewAnimal}
         onOpenNewHarvest={handleOpenNewHarvest}
         onOpenNewAnimalHarvest={() => handleOpenNewAnimalHarvest()}
@@ -316,7 +324,7 @@ function FarmApp() {
       />
 
       {/* Prominent Leaderboard Banner Ad Spot (728x90 desktop / 320x50 mobile responsive) */}
-      <BannerAdSpot placement="top-leaderboard" />
+      <BannerAdSpot placement="top-leaderboard" onAdConsentChange={setAdConsent} />
 
       {/* Main Viewport (pb-32 on mobile so MobileBottomNav and bottom border bar never block content) */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 pb-32 md:pb-8">
@@ -428,7 +436,7 @@ function FarmApp() {
       {/* Phone Friendly Mobile Bottom Nav Dock (Fixed at bottom on <md screens) */}
       <MobileBottomNav
         activeTab={activeTab}
-        setActiveTab={setActiveTab}
+        setActiveTab={navigateWithInterstitial}
         onOpenQuickMenu={() => setIsMobileQuickMenuOpen(true)}
       />
 
@@ -733,10 +741,10 @@ function FarmApp() {
 
 export default function App() {
   return (
-    <FarmProvider>
-      <SubscriptionProvider>
+    <SubscriptionProvider>
+      <FarmProvider>
         <FarmApp />
-      </SubscriptionProvider>
-    </FarmProvider>
+      </FarmProvider>
+    </SubscriptionProvider>
   );
 }

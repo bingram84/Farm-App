@@ -11,6 +11,7 @@ import {
 import { reportError } from '../utils/errorReporting';
 import { webAdSenseMode } from '../utils/webAdSense';
 import { WebAdSenseBanner } from './WebAdSenseBanner';
+import { useSubscription } from '../context/SubscriptionContext';
 import { 
   Megaphone, 
   ExternalLink, 
@@ -27,6 +28,7 @@ import {
 interface BannerAdSpotProps {
   placement?: 'top-leaderboard' | 'in-feed' | 'bottom-sticky';
   className?: string;
+  onAdConsentChange?: (canRequestAds: boolean) => void;
 }
 
 interface SponsorCampaign {
@@ -67,7 +69,7 @@ const initializeAdMob = () => {
   return admobInitialization;
 };
 
-const AndroidAdMobBannerSpot: React.FC<{ className?: string }> = ({ className = '' }) => {
+const AndroidAdMobBannerSpot: React.FC<{ className?: string; onAdConsentChange?: (allowed: boolean) => void }> = ({ className = '', onAdConsentChange }) => {
   const [privacyOptionsRequired, setPrivacyOptionsRequired] = useState(false);
   const [privacyOptionsPending, setPrivacyOptionsPending] = useState(false);
   const bannerVisible = useRef(false);
@@ -145,6 +147,7 @@ const AndroidAdMobBannerSpot: React.FC<{ className?: string }> = ({ className = 
 
       await initializeAdMob();
       if (!active.current) return;
+      onAdConsentChange?.(true);
       await enqueue(showBanner, 'admob_banner_setup');
     };
 
@@ -154,6 +157,7 @@ const AndroidAdMobBannerSpot: React.FC<{ className?: string }> = ({ className = 
 
     return () => {
       active.current = false;
+      onAdConsentChange?.(false);
       void setup.then(() => enqueue(async () => {
         try {
           for (const listener of listeners) {
@@ -169,15 +173,19 @@ const AndroidAdMobBannerSpot: React.FC<{ className?: string }> = ({ className = 
   }, []);
 
   const showPrivacyOptions = async () => {
+    onAdConsentChange?.(false);
     setPrivacyOptionsPending(true);
     try {
       await AdMob.showPrivacyOptionsForm();
       const consentInfo = await AdMob.requestConsentInfo();
+      if (!active.current) return;
       setPrivacyOptionsRequired(
         consentInfo.privacyOptionsRequirementStatus === 'REQUIRED'
       );
       if (consentInfo.canRequestAds) {
         await initializeAdMob();
+        if (!active.current) return;
+        onAdConsentChange?.(true);
         await enqueue(showBanner, 'admob_banner_setup');
       } else {
         await enqueue(async () => {
@@ -189,7 +197,7 @@ const AndroidAdMobBannerSpot: React.FC<{ className?: string }> = ({ className = 
     } catch (error) {
       reportError(error, 'third_party', 'admob_privacy_options');
     } finally {
-      setPrivacyOptionsPending(false);
+      if (active.current) setPrivacyOptionsPending(false);
     }
   };
 
@@ -637,8 +645,11 @@ const WebBannerAdSpot: React.FC<BannerAdSpotProps> = ({
 };
 
 export const BannerAdSpot: React.FC<BannerAdSpotProps> = (props) => {
+  const { androidAdsAllowed } = useSubscription();
   if (Capacitor.getPlatform() === 'android') {
-    return <AndroidAdMobBannerSpot className={props.className} />;
+    return androidAdsAllowed
+      ? <AndroidAdMobBannerSpot className={props.className} onAdConsentChange={props.onAdConsentChange} />
+      : null;
   }
   const mode = webAdSenseMode(Capacitor.getPlatform(), import.meta.env.VITE_ADSENSE_MODE, window.location.hostname);
   if (mode === 'live') {

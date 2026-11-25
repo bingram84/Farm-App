@@ -2,7 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useMemo, useRef,
 import { db, auth } from '../utils/googleAuth';
 import { collection, onSnapshot, getDocs, query, where, writeBatch } from 'firebase/firestore';
 import { onAuthStateChanged } from 'firebase/auth';
-import { syncManager, PendingMutation } from '../utils/syncManager';
+import { syncManager, getActorName, PendingMutation } from '../utils/syncManager';
 import { 
   Animal, 
   MedicalRecord, 
@@ -41,6 +41,8 @@ interface PedigreeNode {
 
 import { updateDynamicFavicon, FarmIconConfig } from '../utils/dynamicFavicon';
 import { reportError } from '../utils/errorReporting';
+import { useSubscription } from './SubscriptionContext';
+import { writeAnimals } from '../utils/animalWrites';
 
 export interface BatchAnimalImportResult {
   added: number;
@@ -86,11 +88,11 @@ interface FarmContextType {
   markNoteMigrated: (noteId: string, animalId: string, animalTag: string) => void;
 
   // Animal CRUD
-  addAnimal: (animal: Omit<Animal, 'id' | 'createdAt' | 'updatedAt'>) => Animal;
+  addAnimal: (animal: Omit<Animal, 'id' | 'createdAt' | 'updatedAt'>) => Promise<Animal>;
   batchAddAnimals: (
     animalsData: Omit<Animal, 'id' | 'createdAt' | 'updatedAt'>[],
     options?: { updateExistingOnTagMatch?: boolean }
-  ) => BatchAnimalImportResult;
+  ) => Promise<BatchAnimalImportResult>;
   updateAnimal: (id: string, updates: Partial<Animal>) => void;
   deleteAnimal: (id: string) => void;
   addWeightRecord: (animalId: string, weightLbs: number, date?: string) => void;
@@ -245,6 +247,7 @@ const readFarmData = (ownerId: string | null) => {
 };
 
 export const FarmProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
+  const { isPro, isLifetimeAccess, subscription, maxAnimals, subscriptionLoading, subscriptionError } = useSubscription();
   const initialOwnerId = auth.currentUser?.uid ?? null;
   const [initialData] = useState(() => readFarmData(initialOwnerId));
   const [activeOwnerId, setActiveOwnerId] = useState<string | null>(initialOwnerId);
@@ -440,7 +443,42 @@ export const FarmProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   };
 
   // Animal CRUD
-  const addAnimal = (animalData: Omit<Animal, 'id' | 'createdAt' | 'updatedAt'>): Animal => {
+  const saveNewAnimals = async (newAnimals: Animal[]) => {
+    if (!newAnimals.length) return;
+    const user = auth.currentUser;
+    if (!user || user.uid !== activeOwnerIdRef.current) {
+      throw new Error('Sign in with Google and connect to add animals.');
+    }
+    if (subscriptionLoading || subscriptionError) {
+      throw new Error('Your subscription could not be verified. Connect and try again.');
+    }
+    if (!navigator.onLine) {
+      if (!isPro || (subscription.plan === 'trial' && !isLifetimeAccess)) {
+        throw new Error('Connect to the internet to add animals on your current plan.');
+      }
+      if (maxAnimals !== Infinity && animals.length + newAnimals.length > maxAnimals) {
+        throw new Error(`Your plan allows up to ${maxAnimals} animals.`);
+      }
+      newAnimals.forEach((animal) => syncManager.enqueueMutation('animals', animal.id, 'set', animal));
+      return;
+    }
+    for (let offset = 0; offset < newAnimals.length; offset += 100) {
+      try {
+        await writeAnimals(user, newAnimals.slice(offset, offset + 100), 'create', false, getActorName());
+      } catch (error) {
+        if (offset > 0) {
+          throw new Error('Some animals may already have been saved. Check your herd before retrying.');
+        }
+        throw error;
+      }
+      if (auth.currentUser?.uid !== user.uid) {
+        throw new Error('The signed-in account changed while animals were being saved.');
+      }
+    }
+  };
+
+  const addAnimal = async (animalData: Omit<Animal, 'id' | 'createdAt' | 'updatedAt'>): Promise<Animal> => {
+    const ownerId = activeOwnerIdRef.current;
     const now = new Date().toISOString();
     const newAnimal: Animal = {
       ...animalData,
@@ -455,15 +493,19 @@ export const FarmProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         }
       ] : []
     };
-    setAnimals(prev => [newAnimal, ...prev]);
-    syncManager.enqueueMutation('animals', newAnimal.id, 'set', newAnimal);
+    await saveNewAnimals([newAnimal]);
+    if (activeOwnerIdRef.current !== ownerId || (auth.currentUser?.uid ?? null) !== ownerId) {
+      throw new Error('The signed-in account changed while the animal was being saved.');
+    }
+    setAnimals(prev => prev.some((animal) => animal.id === newAnimal.id) ? prev : [newAnimal, ...prev]);
     return newAnimal;
   };
 
-  const batchAddAnimals = (
+  const batchAddAnimals = async (
     animalsData: Omit<Animal, 'id' | 'createdAt' | 'updatedAt'>[],
     options: { updateExistingOnTagMatch?: boolean } = {}
-  ): BatchAnimalImportResult => {
+  ): Promise<BatchAnimalImportResult> => {
+    const ownerId = activeOwnerIdRef.current;
     const updateExisting = options.updateExistingOnTagMatch ?? false;
     const now = new Date().toISOString();
     const today = now.split('T')[0];
@@ -473,7 +515,9 @@ export const FarmProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     let skippedCount = 0;
     const createdOrUpdatedList: Animal[] = [];
 
-    setAnimals(prev => {
+    const newAnimals: Animal[] = [];
+    const changedAnimals: Animal[] = [];
+    const buildList = (prev: Animal[]) => {
       // Build lookup map of existing animals by trimmed upper-case tag
       const existingByTag = new Map<string, Animal>();
       prev.forEach(a => existingByTag.set(a.tagNumber.trim().toUpperCase(), a));
@@ -520,7 +564,7 @@ export const FarmProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
             existingByTag.set(tagUpper, updatedAnimal);
             allByTag.set(tagUpper, updatedAnimal);
             createdOrUpdatedList.push(updatedAnimal);
-            syncManager.enqueueMutation('animals', updatedAnimal.id, 'update', updatedAnimal);
+            changedAnimals.push(updatedAnimal);
             updatedCount++;
           } else {
             skippedCount++;
@@ -547,7 +591,7 @@ export const FarmProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
           existingByTag.set(tagUpper, newAnimal);
           allByTag.set(tagUpper, newAnimal);
           createdOrUpdatedList.push(newAnimal);
-          syncManager.enqueueMutation('animals', newAnimal.id, 'set', newAnimal);
+          newAnimals.push(newAnimal);
           addedCount++;
         }
       });
@@ -576,15 +620,29 @@ export const FarmProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
         if (changed) {
           const updated = { ...animal, damId, sireId, updatedAt: now };
-          syncManager.enqueueMutation('animals', updated.id, 'update', updated);
+          changedAnimals.push(updated);
           return updated;
         }
 
         return animal;
       });
-
       return finalizedList;
+    };
+
+    buildList(animals);
+    await saveNewAnimals(newAnimals);
+    if (activeOwnerIdRef.current !== ownerId || (auth.currentUser?.uid ?? null) !== ownerId) {
+      throw new Error('The signed-in account changed while animals were being saved.');
+    }
+    const changedById = new Map([...newAnimals, ...changedAnimals].map((animal) => [animal.id, animal]));
+    setAnimals(prev => {
+      const currentIds = new Set(prev.map((animal) => animal.id));
+      return [
+        ...newAnimals.filter((animal) => !currentIds.has(animal.id)).map((animal) => changedById.get(animal.id) || animal),
+        ...prev.map((animal) => changedById.get(animal.id) || animal),
+      ];
     });
+    changedAnimals.forEach((animal) => syncManager.enqueueMutation('animals', animal.id, 'update', animal));
 
     return {
       added: addedCount,

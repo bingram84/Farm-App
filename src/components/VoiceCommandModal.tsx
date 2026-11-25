@@ -89,6 +89,8 @@ export const VoiceCommandModal: React.FC<VoiceCommandModalProps> = ({
   const [permissionDenied, setPermissionDenied] = useState(false);
   const [isRequestingPermission, setIsRequestingPermission] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
 
   // Gemini & Hey Google States
   const [isHeyGoogleTriggered, setIsHeyGoogleTriggered] = useState(false);
@@ -349,8 +351,8 @@ export const VoiceCommandModal: React.FC<VoiceCommandModalProps> = ({
     }
   };
 
-  const handleApplyVoiceAction = () => {
-    if (!parsedAction) return;
+  const handleApplyVoiceAction = async () => {
+    if (!parsedAction || savingRef.current) return;
 
     if (parsedAction.type === 'farm_briefing') {
       playAudioFeedback('success');
@@ -367,7 +369,17 @@ export const VoiceCommandModal: React.FC<VoiceCommandModalProps> = ({
     if (parsedAction.type === 'add_wool') {
       addAnimalHarvest(parsedAction.data as any);
     } else if (parsedAction.type === 'add_animal') {
-      addAnimal(parsedAction.data as any);
+      setSaving(true);
+      savingRef.current = true;
+      try {
+        await addAnimal(parsedAction.data as any);
+      } catch (error) {
+        setErrorMessage(error instanceof Error ? error.message : 'The animal could not be saved.');
+        return;
+      } finally {
+        savingRef.current = false;
+        setSaving(false);
+      }
     } else if (parsedAction.type === 'add_crop_harvest') {
       addHarvestYield(parsedAction.data as any);
     } else if (parsedAction.type === 'add_medical') {
@@ -713,10 +725,11 @@ export const VoiceCommandModal: React.FC<VoiceCommandModalProps> = ({
               <div className="flex items-center gap-2 pt-1">
                 <button
                   onClick={handleApplyVoiceAction}
+                  disabled={saving}
                   className="flex-1 py-2.5 px-4 bg-purple-900 hover:bg-purple-800 text-yellow-300 rounded-lg font-bold text-xs transition-colors flex items-center justify-center gap-1.5 shadow-xs"
                 >
                   <Check className="w-4 h-4 text-yellow-300" />
-                  <span>{saveSuccess ? 'Saved to Records!' : 'Confirm & Save Entry'}</span>
+                  <span>{saving ? 'Saving...' : saveSuccess ? 'Saved to Records!' : 'Confirm & Save Entry'}</span>
                 </button>
                 <button
                   onClick={handleEditInForm}

@@ -5,6 +5,7 @@ import { onAuthStateChanged, User } from 'firebase/auth';
 import { SubscriptionPlan, SubscriptionState, SubscriptionStatus } from '../types/subscription';
 import { auth } from '../utils/googleAuth';
 import { reportError } from '../utils/errorReporting';
+import { canShowAndroidBanner } from '../utils/androidAdEligibility';
 import {
   GOOGLE_PLAY_LIFETIME_PRODUCT_ID,
   GooglePlayBilling,
@@ -26,6 +27,7 @@ interface GooglePlayConfig {
 interface SubscriptionContextType {
   subscription: SubscriptionState;
   isPro: boolean;
+  androidAdsAllowed: boolean;
   isLifetimeAccess: boolean;
   hasQRCodeAccess: boolean;
   maxAnimals: number;
@@ -209,6 +211,7 @@ export const SubscriptionProvider: React.FC<{ children: ReactNode }> = ({ childr
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [subscription, setSubscription] = useState<SubscriptionState>(freeSubscription);
   const [isSignedIn, setIsSignedIn] = useState(Boolean(auth.currentUser));
+  const [authReady, setAuthReady] = useState(false);
   const [subscriptionLoading, setSubscriptionLoading] = useState(Boolean(auth.currentUser));
   const [subscriptionError, setSubscriptionError] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(Date.now());
@@ -217,6 +220,7 @@ export const SubscriptionProvider: React.FC<{ children: ReactNode }> = ({ childr
   const [googlePlayProducts, setGooglePlayProducts] = useState<Record<string, GooglePlayProduct>>({});
   const [purchaseLoading, setPurchaseLoading] = useState<string | null>(null);
   const [purchaseError, setPurchaseError] = useState<string | null>(null);
+  const [billingInitializationFailed, setBillingInitializationFailed] = useState(false);
   const requestId = useRef(0);
   const purchaseListener = useRef<PluginListenerHandle | null>(null);
 
@@ -275,6 +279,7 @@ export const SubscriptionProvider: React.FC<{ children: ReactNode }> = ({ childr
     const unsubscribe = onAuthStateChanged(auth, (user) => {
       const currentRequestId = ++requestId.current;
       setIsSignedIn(Boolean(user));
+      setAuthReady(true);
       setSubscription(freeSubscription);
       setSubscriptionError(null);
       setServerClock(null);
@@ -283,6 +288,7 @@ export const SubscriptionProvider: React.FC<{ children: ReactNode }> = ({ childr
       setGooglePlayProducts({});
       setPurchaseLoading(null);
       setPurchaseError(null);
+      setBillingInitializationFailed(false);
       if (purchaseListener.current) {
         void purchaseListener.current.remove();
         purchaseListener.current = null;
@@ -291,13 +297,14 @@ export const SubscriptionProvider: React.FC<{ children: ReactNode }> = ({ childr
       if (!user) return;
 
       void loadSubscription(user)
-        .then((loadedSubscription) => {
+        .then(async (loadedSubscription) => {
           if (active && requestId.current === currentRequestId) {
             applyLoadedSubscription(loadedSubscription, currentRequestId);
-            void initializeGooglePlay(user, currentRequestId).catch((error: unknown) => {
+            await initializeGooglePlay(user, currentRequestId).catch((error: unknown) => {
               if (requestId.current !== currentRequestId) return;
               console.error('Could not initialize Google Play subscriptions:', error);
               reportError(error, 'third_party', 'initialize-google-play');
+              setBillingInitializationFailed(true);
               setPurchaseError(error instanceof Error
                 ? error.message
                 : 'Google Play subscriptions could not be initialized.');
@@ -308,7 +315,7 @@ export const SubscriptionProvider: React.FC<{ children: ReactNode }> = ({ childr
           if (active && requestId.current === currentRequestId) {
             console.error('Could not verify subscription status:', error);
             reportError(error, 'database', 'load-subscription');
-            setSubscriptionError('Your trial status could not be verified. Please check your connection and try again.');
+            setSubscriptionError('Your subscription status could not be verified. Please check your connection and try again.');
           }
         })
         .finally(() => {
@@ -365,7 +372,7 @@ export const SubscriptionProvider: React.FC<{ children: ReactNode }> = ({ childr
         subscription.plan === 'pro_unlimited' ||
         subscription.plan === 'pro_unlimited_yearly'));
 
-  let maxAnimals = 10;
+  let maxAnimals = 20;
   if (isLifetimeAccess || isTrialActive || (
     isActivePaid &&
     (subscription.plan === 'pro_unlimited' || subscription.plan === 'pro_unlimited_yearly')
@@ -468,6 +475,10 @@ export const SubscriptionProvider: React.FC<{ children: ReactNode }> = ({ childr
       value={{
         subscription,
         isPro,
+        androidAdsAllowed: canShowAndroidBanner({
+          authReady, isSignedIn, subscriptionLoading, subscriptionError,
+          billingInitializationFailed, subscription, nowMs,
+        }),
         isLifetimeAccess,
         hasQRCodeAccess,
         maxAnimals,

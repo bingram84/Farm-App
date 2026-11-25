@@ -39,6 +39,20 @@ export const OfflineIndicator: React.FC = () => {
     );
   }
 
+  if (syncStatus.pendingCount > 0) {
+    return (
+      <button
+        type="button"
+        onClick={() => void syncStatus.forceSync()}
+        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 border border-amber-300 text-[11px] font-bold text-amber-900 shadow-2xs shrink-0"
+        title="Some changes have not synced. Select to retry."
+      >
+        <RefreshCw className="w-3 h-3" />
+        <span>Sync pending ({syncStatus.pendingCount})</span>
+      </button>
+    );
+  }
+
   return (
     <div 
       className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/80 dark:border-emerald-800/60 text-[11px] font-bold text-emerald-800 dark:text-emerald-300 shadow-2xs shrink-0"

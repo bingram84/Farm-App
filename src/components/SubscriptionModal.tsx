@@ -93,7 +93,7 @@ export const SubscriptionModal: React.FC = () => {
       case 'trial': return trialDaysLeft > 0
         ? `14-Day Free Trial (${trialDaysLeft}d remaining)`
         : 'Free Trial Ended';
-      default: return 'Free / Basic';
+      default: return 'Free (20 animals)';
     }
   };
 
@@ -160,7 +160,7 @@ export const SubscriptionModal: React.FC = () => {
           
           {!isSignedIn && (
             <div role="status" className="rounded-xl border border-sky-500/30 bg-sky-950/30 p-4 text-xs text-sky-200">
-              Sign in with Google to start your account-based 14-day trial. The trial follows your account across devices.
+              Sign in with Google to use the free plan and sync your farm across devices.
             </div>
           )}
 

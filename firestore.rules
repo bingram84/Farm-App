@@ -29,7 +29,7 @@ service cloud.firestore {
 
     match /{collection}/{documentId} {
       allow read: if isFarmDataCollection(collection) && owns(resource.data);
-      allow create: if isFarmDataCollection(collection) && owns(request.resource.data);
+      allow create: if collection != 'animals' && isFarmDataCollection(collection) && owns(request.resource.data);
       allow update: if isFarmDataCollection(collection) &&
         owns(resource.data) && owns(request.resource.data);
       allow delete: if isFarmDataCollection(collection) && owns(resource.data);

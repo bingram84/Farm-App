@@ -54,6 +54,7 @@ repositories {
 dependencies {
     implementation fileTree(include: ['*.jar'], dir: 'libs')
     implementation "com.android.billingclient:billing:9.1.0"
+    implementation "com.google.ads.mediation:facebook:6.22.0.1"
     implementation "androidx.appcompat:appcompat:"
     implementation "androidx.coordinatorlayout:coordinatorlayout:"
     implementation "androidx.core:core-splashscreen:"

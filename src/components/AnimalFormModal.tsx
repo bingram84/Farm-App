@@ -56,6 +56,9 @@ export const AnimalFormModal: React.FC<AnimalFormModalProps> = ({
   const [registrationNumber, setRegistrationNumber] = useState('');
   const [hornsDescription, setHornsDescription] = useState('');
   const [notes, setNotes] = useState('');
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
 
   // Quick Voice Assistant within Modal
   const [isVoiceRecording, setIsVoiceRecording] = useState(false);
@@ -127,6 +130,7 @@ export const AnimalFormModal: React.FC<AnimalFormModalProps> = ({
 
   // Pre-fill when editing or when opened with an initial parent
   useEffect(() => {
+    setSaveError(null);
     if (editAnimal) {
       setTagNumber(editAnimal.tagNumber);
       setRfid(editAnimal.rfid || '');
@@ -241,9 +245,9 @@ export const AnimalFormModal: React.FC<AnimalFormModalProps> = ({
   const potentialSires = animals.filter(a => a.sex === 'Male' && a.species === species);
   const potentialDams = animals.filter(a => a.sex === 'Female' && a.species === species);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!tagNumber.trim()) return;
+    if (!tagNumber.trim() || savingRef.current) return;
 
     // Resolve Dam/Sire ID if matching an animal in our database
     const matchedDam = animals.find(a => a.tagNumber.toUpperCase() === damTag.trim().toUpperCase());
@@ -279,16 +283,25 @@ export const AnimalFormModal: React.FC<AnimalFormModalProps> = ({
       notes: notes.trim() || undefined
     };
 
-    if (editAnimal) {
-      updateAnimal(editAnimal.id, animalPayload);
-    } else {
-      const createdAnimal = addAnimal(animalPayload);
-      if (initialFieldNote && onMigrateSuccess) {
-        onMigrateSuccess(initialFieldNote.id, createdAnimal.id, createdAnimal.tagNumber);
+    setSaving(true);
+    savingRef.current = true;
+    setSaveError(null);
+    try {
+      if (editAnimal) {
+        updateAnimal(editAnimal.id, animalPayload);
+      } else {
+        const createdAnimal = await addAnimal(animalPayload);
+        if (initialFieldNote && onMigrateSuccess) {
+          onMigrateSuccess(initialFieldNote.id, createdAnimal.id, createdAnimal.tagNumber);
+        }
       }
+      onClose();
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : 'The animal could not be saved.');
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
     }
-
-    onClose();
   };
 
   return (
@@ -312,6 +325,7 @@ export const AnimalFormModal: React.FC<AnimalFormModalProps> = ({
           </div>
           <button
             onClick={onClose}
+            disabled={saving}
             className="p-1.5 text-stone-400 hover:text-stone-700 rounded-lg hover:bg-stone-200/50 transition-colors"
           >
             <X className="w-5 h-5" />
@@ -320,6 +334,7 @@ export const AnimalFormModal: React.FC<AnimalFormModalProps> = ({
 
         {/* Scrollable Form */}
         <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-5 text-xs">
+          {saveError && <div role="alert" className="rounded-lg bg-red-50 p-3 text-red-800">{saveError}</div>}
           
           {/* Hands-Free Voice Fill Card */}
           <div className="p-3 bg-emerald-50/80 border border-emerald-200 rounded-xl flex items-center justify-between gap-3">
@@ -789,15 +804,17 @@ export const AnimalFormModal: React.FC<AnimalFormModalProps> = ({
             <button
               type="button"
               onClick={onClose}
+              disabled={saving}
               className="px-4 py-2.5 text-xs font-medium text-stone-700 bg-white border border-stone-200 rounded-lg hover:bg-stone-50 transition-colors min-h-[44px] flex items-center justify-center"
             >
               Cancel
             </button>
             <button
               type="submit"
+              disabled={saving}
               className="px-5 py-2.5 text-xs font-semibold text-white bg-emerald-800 hover:bg-emerald-700 rounded-lg transition-colors shadow-xs min-h-[44px] flex items-center justify-center"
             >
-              {editAnimal ? 'Save Changes' : 'Register Animal'}
+              {saving ? 'Saving...' : editAnimal ? 'Save Changes' : 'Register Animal'}
             </button>
           </div>
 

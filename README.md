@@ -25,7 +25,7 @@ The `/api/**` endpoints are routed through Firebase Cloud Functions. Each API re
 
 Firebase Storage rules permit access only under `users/{your-firebase-uid}/...` and deny all other paths. The current app does not directly upload files to Firebase Storage. No default account passwords are shipped; the Firebase web API key in `firebase-applet-config.json` is public client configuration, not an authentication credential.
 
-Install the Functions dependencies with `npm install --prefix functions`. To configure Gemini for production, set the secret with `npx firebase-tools functions:secrets:set GEMINI_API_KEY`. Deploy the API, Hosting rewrite, and database/storage rules with `npx firebase-tools deploy --only functions,hosting,firestore:rules,storage`. Cloud Functions deployment requires a Firebase project configured for billing. For local Functions secret testing, use the ignored `functions/.secret.local` file.
+Install the Functions dependencies with `npm install --prefix functions`. To configure Gemini for production, set the secret with `npx firebase-tools functions:secrets:set GEMINI_API_KEY`. The API, Hosting rewrite, and database/storage rules can be deployed with `npx firebase-tools deploy --only functions,hosting,firestore:rules,storage`; follow the coordinated free-tier rollout below instead of deploying them all at once. Cloud Functions deployment requires a Firebase project configured for billing. For local Functions secret testing, use the ignored `functions/.secret.local` file.
 
 Google Play Billing is integrated but remains disabled by default until the Play Console catalog and Developer API access are configured. The app expects these four subscription products and active auto-renewing base plans:
 
@@ -36,17 +36,29 @@ Google Play Billing is integrated but remains disabled by default until the Play
 | `qk_pro_unlimited_monthly` | `monthly` | Pro Unlimited | $19.99/month |
 | `qk_pro_unlimited_yearly` | `pro-unlimited-yearly` | Pro Unlimited | $199.99/year |
 
-Use the USD prices as the US base prices and let Google Play convert them for other countries. Do not add a separate Play free-trial offer; the app already grants the account-based 14-day trial. In Play Console, grant the Cloud Functions runtime service account access to the app and the Play Developer API. Enable `GOOGLE_PLAY_BILLING_ENABLED` only after the matching app release and catalog are available; purchase verification uses the runtime service account and Google Play Developer API. Test purchases through a Play internal testing track before production.
+Use the USD prices as the US base prices and let Google Play convert them for other countries. Do not add a separate Play free-trial offer; the free tier replaces the account-based trial when enabled. In Play Console, grant the Cloud Functions runtime service account access to the app and the Play Developer API. Enable `GOOGLE_PLAY_BILLING_ENABLED` only after the matching app release and catalog are available; purchase verification uses the runtime service account and Google Play Developer API. Test purchases through a Play internal testing track before production.
+
+`FREE_TIER_ENABLED` defaults to `false` in Functions to preserve existing trial behavior during rollout. When enabled, new accounts and existing trials become free; verified subscriptions and lifetime access are preserved. Free accounts can add up to 20 animals and have no QR access. Existing records are not deleted, including accounts already over the limit. Ordinary animal additions require sign-in and an online server check for free users; Basic and Basic + QR have a server limit of 100.
+
+Coordinate rollout before enabling the free tier: deploy the compatible API with `FREE_TIER_ENABLED=false`, release the updated web and Android clients, and have users update and sync their offline queues. Then deploy the new Firestore rules, which require new animal documents to be created through the API. Older clients will be unable to sync new animal records after the rules change until updated; their queued records are retried by the updated app under the same account. Export a backup before updating or reinstalling, and verify offline recovery on real devices before rollout. Finally, set the Functions parameter `FREE_TIER_ENABLED=true` and redeploy Functions. Do not deploy or enable these changes without the rollout decision.
+
+Backup restores and legacy offline-queue recovery may add records above the limit, after which ordinary additions are blocked until the count is below the plan limit. Since backup contents cannot be authenticated as previously owned records, this exception means the limit is not tamper-proof against someone deliberately importing new animals as a backup.
 
 Android subscribers can change plans using the Google Play account that purchased their current subscription. Upgrades take effect immediately with remaining value prorated as time; downgrades and Pro monthly/yearly changes take effect at the end of the current billing period. The server verifies the replacement and refreshes the current entitlement when subscription status is loaded on any device. Test both immediate and deferred changes with Play license testers before release.
 
 For complimentary permanent access, create a non-consumable one-time in-app product with ID `qk_farm_lifetime_access`, then generate one-time promo codes for that product in Play Console. Do not create a subscription promo code for lifetime access; subscription codes only grant a trial. Recipients should sign in to the app account they want to receive access on, redeem the code through Google Play, and reopen the Android app. The server verifies the purchase and binds its token to the first Firebase account that claims it; lifetime access then follows that account across devices. This product is not offered as a regular purchase in the app.
 
-## AdMob Banners
+## Android AdMob
 
-The Android app displays an adaptive AdMob banner for every account tier. Google UMP consent is checked before ads are requested; publish the applicable consent and privacy messages in AdMob **Privacy & messaging**. A **Privacy choices** entry point appears when UMP requires one. The Android web view is sized below the native banner so navigation and dialogs remain accessible; the web/PWA keeps its existing banner placement and does not request AdMob ads.
+The Android app displays an adaptive AdMob banner for free and lifetime accounts, but not active paid subscribers. Google UMP consent is checked before ads are requested; publish the applicable consent and privacy messages in AdMob **Privacy & messaging**. A **Privacy choices** entry point appears when UMP requires one. The Android web view is sized below the native banner so navigation and dialogs remain accessible; the web/PWA keeps its existing banner placement and does not request AdMob ads.
 
 Run `npm run cap:build` for Google test ads. Build the production Android assets with `npm run cap:build:release` to use the production banner unit. Before publishing, complete the Google Play Data safety disclosures for the Google Mobile Ads SDK and verify the app-ads.txt setup in AdMob. Test the production unit only with real releases and never click your own live ads.
+
+Interstitials are disabled by default. To test on Android, set `VITE_ADMOB_INTERSTITIALS=true` and build with `VITE_ADMOB_USE_TEST_ADS=true`. A release build with `VITE_ADMOB_INTERSTITIALS=true` and `VITE_ADMOB_USE_TEST_ADS=false` can request live ads from the `Farm Free Interstitial` unit. Free signed-in accounts with consent may see a preloaded ad on eligible navigation after at least three tab changes and five minutes between ads; there is no startup ad. A server transaction limits reservations to four per account per UTC day, and reserves none during the final minute of the day. Failed, timed-out, or unused reservations can still count. Offline users, lifetime users, and paid subscribers do not receive interstitials.
+
+Before any live interstitial release, review the actual navigation placement against Google's policies, and test consent changes, upgrades, account switching, offline behavior, daily limits, and ad dismissal on real Android devices. Do not enable the release flag until those checks pass.
+
+The Android build includes the Meta Audience Network mediation adapter for banner bidding. Before enabling Meta as an AdMob bidding source, complete Meta app verification and the AdMob partnership and placement mapping, add Meta to the applicable European and US state privacy partner lists, and verify consent and privacy signals for Meta. Keep the existing Google seller entry alongside Meta's entry in the developer website's `app-ads.txt`. Test with registered test devices, Meta test mode, and Ad Inspector single-ad-source testing; a successful build alone does not verify ad serving. See [Google's Meta mediation guide](https://developers.google.com/admob/android/mediation/meta).
 
 ## Web AdSense banner
 
@@ -66,7 +78,7 @@ To receive email notifications, configure a Sentry Issue Alert for the project a
 
 ## Google Account Sync
 
-Sign in with the same Google account on each device. Firestore records are scoped to that account's Firebase user ID, and the rules in `firestore.rules` prevent other accounts from reading or changing them. Publish the rules with `npx firebase-tools deploy --only firestore:rules`.
+Sign in with the same Google account on each device. Firestore records are scoped to that account's Firebase user ID, and the rules in `firestore.rules` prevent other accounts from reading or changing them. Publish the rules with `npx firebase-tools deploy --only firestore:rules` only after the updated API and clients are ready, as described in the free-tier rollout above.
 
 For the Android Capacitor app, Firebase Authentication must also allow the local WebView origin: in Firebase Console open **Authentication > Settings > Authorized domains** and ensure `localhost` is listed. The app uses `https://localhost` internally. Firestore rules deployment does not change this Authentication setting.
 

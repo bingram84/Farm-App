@@ -1,15 +1,13 @@
-const TRIAL_DURATION_MS = 14 * 24 * 60 * 60 * 1000;
 const PAID_PLANS = new Set(['basic', 'basic_qr', 'pro_unlimited', 'pro_unlimited_yearly']);
 
 function createTrialSubscription(now) {
-  const start = new Date(now);
-  const end = new Date(start.getTime() + TRIAL_DURATION_MS);
+  const end = new Date(now.getTime() + 14 * 24 * 60 * 60 * 1000).toISOString();
   return {
     plan: 'trial',
     status: 'trialing',
-    trialStartDate: start.toISOString(),
-    trialEndDate: end.toISOString(),
-    currentPeriodEnd: end.toISOString(),
+    trialStartDate: now.toISOString(),
+    trialEndDate: end,
+    currentPeriodEnd: end,
     autoRenew: false,
     billingVerified: false,
   };
@@ -45,31 +43,20 @@ function createFreeSubscription(existing = {}) {
   return preserveLifetimeAccess(subscription, existing);
 }
 
-function normalizeSubscription(existing, now) {
-  if (
-    existing.plan === 'trial' &&
-    existing.status === 'trialing' &&
-    typeof existing.trialStartDate === 'string' &&
-    typeof existing.trialEndDate === 'string'
-  ) {
-    const trialEnd = Date.parse(existing.trialEndDate);
-    if (!Number.isFinite(trialEnd)) return createFreeSubscription(existing);
-    if (trialEnd <= now.getTime()) return createFreeSubscription(existing);
-
-    return preserveLifetimeAccess(
-      {
-        plan: 'trial',
-        status: 'trialing',
-        trialStartDate: existing.trialStartDate,
-        trialEndDate: existing.trialEndDate,
-        currentPeriodEnd: existing.trialEndDate,
-        autoRenew: false,
-        billingVerified: false,
-      },
-      existing
-    );
+function normalizeSubscription(existing, now, { freeTierEnabled = true } = {}) {
+  if (!freeTierEnabled && existing.plan === 'trial' && existing.status === 'trialing' &&
+      typeof existing.trialStartDate === 'string' && typeof existing.trialEndDate === 'string' &&
+      Number.isFinite(Date.parse(existing.trialEndDate)) && Date.parse(existing.trialEndDate) > now.getTime()) {
+    return preserveLifetimeAccess({
+      plan: 'trial',
+      status: 'trialing',
+      trialStartDate: existing.trialStartDate,
+      trialEndDate: existing.trialEndDate,
+      currentPeriodEnd: existing.trialEndDate,
+      autoRenew: false,
+      billingVerified: false,
+    }, existing);
   }
-
   if (
     PAID_PLANS.has(existing.plan) &&
     ['active', 'past_due', 'canceled'].includes(existing.status) &&
@@ -102,20 +89,22 @@ function normalizeSubscription(existing, now) {
   return createFreeSubscription(existing);
 }
 
-async function ensureSubscription(db, uid, now = new Date()) {
+async function ensureSubscription(db, uid, now = new Date(), options = {}) {
   if (!uid) throw new Error('A Firebase user ID is required');
 
   const subscriptionRef = db.collection('subscriptions').doc(uid);
   return db.runTransaction(async (transaction) => {
     const snapshot = await transaction.get(subscriptionRef);
     if (!snapshot.exists) {
-      const trial = createTrialSubscription(now);
-      transaction.create(subscriptionRef, trial);
-      return trial;
+      const initial = options.freeTierEnabled === false
+        ? createTrialSubscription(now)
+        : createFreeSubscription();
+      transaction.create(subscriptionRef, initial);
+      return initial;
     }
 
     const current = snapshot.data() || {};
-    const normalized = normalizeSubscription(current, now);
+    const normalized = normalizeSubscription(current, now, options);
     if (JSON.stringify(current) !== JSON.stringify(normalized)) {
       transaction.set(subscriptionRef, normalized);
     }
@@ -124,7 +113,6 @@ async function ensureSubscription(db, uid, now = new Date()) {
 }
 
 module.exports = {
-  createTrialSubscription,
   createFreeSubscription,
   ensureSubscription,
   normalizeSubscription,

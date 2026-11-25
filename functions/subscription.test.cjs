@@ -31,20 +31,33 @@ function createFakeDatabase(initialValue = null) {
   };
 }
 
-test('creates a single 14-day trial for a signed-in account', async () => {
+test('creates a permanent free subscription for a signed-in account', async () => {
   const db = createFakeDatabase();
   const start = new Date('2026-01-01T12:00:00.000Z');
 
   const first = await ensureSubscription(db, 'alice', start);
   const second = await ensureSubscription(db, 'alice', new Date('2026-01-03T12:00:00.000Z'));
 
-  assert.equal(first.plan, 'trial');
-  assert.equal(first.trialStartDate, start.toISOString());
-  assert.equal(first.trialEndDate, '2026-01-15T12:00:00.000Z');
+  assert.equal(first.plan, 'free');
+  assert.equal(first.trialStartDate, '');
+  assert.equal(first.trialEndDate, '');
   assert.deepEqual(second, first);
 });
 
-test('expires the existing trial without starting another one', async () => {
+test('preserves legacy trial creation and active trials when the rollout flag is off', async () => {
+  const db = createFakeDatabase();
+  const start = new Date('2026-01-01T12:00:00.000Z');
+  const options = { freeTierEnabled: false };
+  const first = await ensureSubscription(db, 'alice', start, options);
+  assert.equal(first.plan, 'trial');
+  assert.equal(first.trialEndDate, '2026-01-15T12:00:00.000Z');
+  const second = await ensureSubscription(db, 'alice', new Date('2026-01-03T12:00:00.000Z'), options);
+  assert.equal(second.plan, 'trial');
+  const migrated = await ensureSubscription(db, 'alice', new Date('2026-01-03T12:00:00.000Z'), { freeTierEnabled: true });
+  assert.equal(migrated.plan, 'free');
+});
+
+test('migrates an active trial to free without starting another trial', async () => {
   const db = createFakeDatabase({
     plan: 'trial',
     status: 'trialing',
@@ -55,7 +68,7 @@ test('expires the existing trial without starting another one', async () => {
     billingVerified: false,
   });
 
-  const subscription = await ensureSubscription(db, 'alice', new Date('2026-01-16T12:00:00.000Z'));
+  const subscription = await ensureSubscription(db, 'alice', new Date('2026-01-03T12:00:00.000Z'));
 
   assert.equal(subscription.plan, 'free');
   assert.equal(subscription.status, 'canceled');
@@ -77,7 +90,21 @@ test('does not grant a paid plan unless billing was verified by the server', asy
   assert.equal(subscription.billingVerified, false);
 });
 
-test('preserves verified lifetime access after a trial expires', async () => {
+test('preserves a verified paid subscription when trials are migrated', async () => {
+  const db = createFakeDatabase({
+    plan: 'basic',
+    status: 'active',
+    currentPeriodEnd: '2027-01-01T00:00:00.000Z',
+    billingVerified: true,
+    autoRenew: true,
+  });
+  const subscription = await ensureSubscription(db, 'alice', new Date('2026-01-01T00:00:00.000Z'));
+  assert.equal(subscription.plan, 'basic');
+  assert.equal(subscription.billingVerified, true);
+  assert.equal(subscription.currentPeriodEnd, '2027-01-01T00:00:00.000Z');
+});
+
+test('preserves verified lifetime access when an active trial is migrated', async () => {
   const db = createFakeDatabase({
     plan: 'trial',
     status: 'trialing',
@@ -90,7 +117,7 @@ test('preserves verified lifetime access after a trial expires', async () => {
     googlePlayLifetimePurchaseTokenHash: 'server-only-token-hash',
   });
 
-  const subscription = await ensureSubscription(db, 'alice', new Date('2026-01-16T12:00:00.000Z'));
+  const subscription = await ensureSubscription(db, 'alice', new Date('2026-01-03T12:00:00.000Z'));
 
   assert.equal(subscription.plan, 'free');
   assert.equal(subscription.lifetimeAccess, true);

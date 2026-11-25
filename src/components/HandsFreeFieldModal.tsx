@@ -69,6 +69,7 @@ export const HandsFreeFieldModal: React.FC<HandsFreeFieldModalProps> = ({
 
   const recognitionRef = useRef<any>(null);
   const isStartedRef = useRef(false);
+  const animalSavePending = useRef(false);
   const wakeLockSentinelRef = useRef<any>(null);
 
   // Request Wake Lock to keep screen on while wearing work gloves
@@ -191,7 +192,7 @@ export const HandsFreeFieldModal: React.FC<HandsFreeFieldModalProps> = ({
   };
 
   // Process any recognized voice command hands-free
-  const handleProcessVoiceCommand = (rawText: string) => {
+  const handleProcessVoiceCommand = async (rawText: string) => {
     const text = rawText.trim();
     if (!text) return;
 
@@ -242,7 +243,22 @@ export const HandsFreeFieldModal: React.FC<HandsFreeFieldModalProps> = ({
       } else if (parsed.type === 'add_wool') {
         addAnimalHarvest(parsed.data as any);
       } else if (parsed.type === 'add_animal') {
-        addAnimal(parsed.data as any);
+        if (animalSavePending.current) {
+          setStatusMessage('An animal is already being saved. Please wait.');
+          return;
+        }
+        animalSavePending.current = true;
+        try {
+          await addAnimal(parsed.data as any);
+        } catch (error) {
+          const message = error instanceof Error ? error.message : 'The animal could not be saved.';
+          setStatusMessage(message);
+          setLastSpokenResponse(message);
+          if (audioFeedbackEnabled) speakText(message, () => startContinuousListening());
+          return;
+        } finally {
+          animalSavePending.current = false;
+        }
       }
 
       playAudioFeedback('success');
@@ -315,7 +331,7 @@ export const HandsFreeFieldModal: React.FC<HandsFreeFieldModalProps> = ({
         }
 
         if (finalTranscript.trim()) {
-          handleProcessVoiceCommand(finalTranscript.trim());
+          void handleProcessVoiceCommand(finalTranscript.trim());
         }
       };
 
