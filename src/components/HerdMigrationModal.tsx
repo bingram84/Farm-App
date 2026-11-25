@@ -2,6 +2,7 @@ import React, { useState, useMemo, useRef } from 'react';
 import { useFarm } from '../context/FarmContext';
 import { useSubscription } from '../context/SubscriptionContext';
 import { Animal, Species, Sex, AnimalStatus } from '../types/farm';
+import { speciesLabel } from '../utils/speciesLabel';
 import { 
   X, 
   Upload, 
@@ -584,8 +585,8 @@ export const HerdMigrationModal: React.FC<HerdMigrationModalProps> = ({
                         <option value="Cattle">Cattle</option>
                         <option value="Sheep">Sheep</option>
                         <option value="Goat">Goat</option>
-                        <option value="Swine">Swine</option>
-                        <option value="Equine">Equine</option>
+                        <option value="Swine">Pigs</option>
+                        <option value="Equine">Horses</option>
                       </select>
                     </div>
 
@@ -611,7 +612,7 @@ export const HerdMigrationModal: React.FC<HerdMigrationModalProps> = ({
                         <option value="Male">Male (Bull / Ram / Buck / Boar)</option>
                         <option value="Steer">Steer (Castrated Bovine)</option>
                         <option value="Wether">Wether (Castrated Ovine/Caprine)</option>
-                        <option value="Barrow">Barrow (Castrated Swine)</option>
+                        <option value="Barrow">Barrow (Castrated Pig)</option>
                       </select>
                     </div>
 
@@ -786,7 +787,7 @@ export const HerdMigrationModal: React.FC<HerdMigrationModalProps> = ({
                             <td className="p-2 text-stone-800 font-medium truncate max-w-[120px]">
                               {row.animal.name}
                             </td>
-                            <td className="p-2 text-stone-700">{row.animal.species}</td>
+                            <td className="p-2 text-stone-700">{speciesLabel(row.animal.species)}</td>
                             <td className="p-2 text-stone-700 truncate max-w-[100px]">{row.animal.breed}</td>
                             <td className="p-2 text-stone-700">{row.animal.sex}</td>
                             <td className="p-2 font-mono text-stone-600">{row.animal.dateOfBirth}</td>

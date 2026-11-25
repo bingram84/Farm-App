@@ -5,6 +5,7 @@ import { onAuthStateChanged } from 'firebase/auth';
 import { syncManager, getActorName, PendingMutation } from '../utils/syncManager';
 import { 
   Animal, 
+  AnimalStatusRecord,
   MedicalRecord, 
   HarvestYield, 
   BreedingRecord, 
@@ -42,7 +43,10 @@ interface PedigreeNode {
 import { updateDynamicFavicon, FarmIconConfig } from '../utils/dynamicFavicon';
 import { reportError } from '../utils/errorReporting';
 import { useSubscription } from './SubscriptionContext';
+import { useFarmSharing } from './FarmSharingContext';
 import { writeAnimals } from '../utils/animalWrites';
+import { farmCacheKey, overlayPendingRecords } from '../utils/farmScope';
+import { currentStatusRecord, localDate, recordStatus } from '../utils/animalStatus';
 
 export interface BatchAnimalImportResult {
   added: number;
@@ -93,7 +97,7 @@ interface FarmContextType {
     animalsData: Omit<Animal, 'id' | 'createdAt' | 'updatedAt'>[],
     options?: { updateExistingOnTagMatch?: boolean }
   ) => Promise<BatchAnimalImportResult>;
-  updateAnimal: (id: string, updates: Partial<Animal>) => void;
+  updateAnimal: (id: string, updates: Partial<Animal>, statusDetails?: Omit<AnimalStatusRecord, 'status'>) => void;
   deleteAnimal: (id: string) => void;
   addWeightRecord: (animalId: string, weightLbs: number, date?: string) => void;
 
@@ -174,13 +178,10 @@ const STORAGE_KEYS = {
   IS_CLEARED_FRESH: 'agricore_is_cleared_fresh_v1'
 };
 
-const getStorageKey = (key: string, ownerId: string | null) =>
-  ownerId ? `${key}__${ownerId}` : `${key}__local_guest_v1`;
-
-const readStoredValue = <T,>(key: string, fallback: T, ownerId: string | null): T => {
+const readStoredValue = <T,>(key: string, fallback: T, ownerId: string | null, viewerId: string | null): T => {
   let saved: string | null = null;
   try {
-    saved = localStorage.getItem(getStorageKey(key, ownerId));
+    saved = localStorage.getItem(farmCacheKey(key, ownerId, viewerId));
     if (!saved) return fallback;
     return JSON.parse(saved) as T;
   } catch (error) {
@@ -210,29 +211,29 @@ const STARTER_PASTURES: Pasture[] = [
   }
 ];
 
-const checkIsClearedFresh = (ownerId: string | null): boolean => {
+const checkIsClearedFresh = (ownerId: string | null, viewerId: string | null): boolean => {
   try {
-    return localStorage.getItem(getStorageKey(STORAGE_KEYS.IS_CLEARED_FRESH, ownerId)) === 'true';
+    return localStorage.getItem(farmCacheKey(STORAGE_KEYS.IS_CLEARED_FRESH, ownerId, viewerId)) === 'true';
   } catch {
     return false;
   }
 };
 
-const readFarmData = (ownerId: string | null) => {
+const readFarmData = (ownerId: string | null, viewerId: string | null) => {
   const readCollection = <T,>(key: string, seed: T[], empty: T[] = []) => {
     try {
-      const saved = localStorage.getItem(getStorageKey(key, ownerId));
+      const saved = localStorage.getItem(farmCacheKey(key, ownerId, viewerId));
       if (saved) return JSON.parse(saved) as T[];
     } catch (error) {
       console.error(`Failed to load local data for ${key}:`, error);
       reportError(error, 'storage', 'read-farm-cache');
     }
-    return checkIsClearedFresh(ownerId) ? empty : seed;
+    return (ownerId !== viewerId) || checkIsClearedFresh(ownerId, viewerId) ? empty : seed;
   };
 
   return {
-    farmName: readStoredValue(STORAGE_KEYS.FARM_NAME, 'QK Farm', ownerId),
-    farmIcon: readStoredValue<FarmIconData>(STORAGE_KEYS.FARM_ICON, { type: 'text', value: 'QK' }, ownerId),
+    farmName: readStoredValue(STORAGE_KEYS.FARM_NAME, 'QK Farm', ownerId, viewerId),
+    farmIcon: readStoredValue<FarmIconData>(STORAGE_KEYS.FARM_ICON, { type: 'text', value: 'QK' }, ownerId, viewerId),
     fieldNotes: readCollection(STORAGE_KEYS.FIELD_NOTES, INITIAL_FIELD_NOTES),
     animals: readCollection(STORAGE_KEYS.ANIMALS, INITIAL_ANIMALS),
     medicalRecords: readCollection(STORAGE_KEYS.MEDICAL, INITIAL_MEDICAL_RECORDS),
@@ -248,12 +249,26 @@ const readFarmData = (ownerId: string | null) => {
 
 export const FarmProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const { isPro, isLifetimeAccess, subscription, maxAnimals, subscriptionLoading, subscriptionError } = useSubscription();
-  const initialOwnerId = auth.currentUser?.uid ?? null;
-  const [initialData] = useState(() => readFarmData(initialOwnerId));
+  const { selectedFarm, userId } = useFarmSharing();
+  const viewerId = auth.currentUser?.uid ?? null;
+  const initialOwnerId = viewerId && viewerId === userId ? selectedFarm?.ownerId ?? viewerId : viewerId;
+  const [initialData] = useState(() => readFarmData(initialOwnerId, viewerId));
   const [activeOwnerId, setActiveOwnerId] = useState<string | null>(initialOwnerId);
   const activeOwnerIdRef = useRef<string | null>(initialOwnerId);
   const [authReady, setAuthReady] = useState(false);
   const [syncState, setSyncState] = useState(() => syncManager.getStatus());
+
+  React.useLayoutEffect(() => {
+    syncManager.setActiveFarm(initialOwnerId);
+  }, [initialOwnerId]);
+
+  const requireFarmOwner = () => {
+    if (selectedFarm) {
+      const message = 'Only the farm owner can delete records or replace farm data.';
+      window.alert(message);
+      throw new Error(message);
+    }
+  };
 
   useEffect(() => {
     return syncManager.subscribe((status) => {
@@ -277,14 +292,14 @@ export const FarmProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const setFarmName = (name: string) => {
     const trimmed = name.trim() || 'QK Farm';
     setFarmNameState(trimmed);
-    localStorage.setItem(getStorageKey(STORAGE_KEYS.FARM_NAME, activeOwnerId), JSON.stringify(trimmed));
-    syncManager.enqueueMutation('farmSettings', 'general', 'set', { farmName: trimmed });
+    localStorage.setItem(farmCacheKey(STORAGE_KEYS.FARM_NAME, activeOwnerId, viewerId), JSON.stringify(trimmed));
+    syncManager.enqueueMutation('farmSettings', `${activeOwnerId}__general`, 'set', { farmName: trimmed });
   };
 
   const setFarmIcon = (icon: FarmIconData) => {
     setFarmIconState(icon);
-    localStorage.setItem(getStorageKey(STORAGE_KEYS.FARM_ICON, activeOwnerId), JSON.stringify(icon));
-    syncManager.enqueueMutation('farmSettings', 'icon', 'set', icon);
+    localStorage.setItem(farmCacheKey(STORAGE_KEYS.FARM_ICON, activeOwnerId, viewerId), JSON.stringify(icon));
+    syncManager.enqueueMutation('farmSettings', `${activeOwnerId}__icon`, 'set', icon);
   };
 
   useEffect(() => {
@@ -303,11 +318,11 @@ export const FarmProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const [grazingRotations, setGrazingRotations] = useState<GrazingRotation[]>(() => initialData.grazingRotations);
 
   useEffect(() => onAuthStateChanged(auth, (user) => {
-    const ownerId = user?.uid ?? null;
+    const ownerId = user && user.uid === userId ? selectedFarm?.ownerId ?? user.uid : user?.uid ?? null;
     if (activeOwnerIdRef.current !== ownerId) {
       activeOwnerIdRef.current = ownerId;
       setActiveOwnerId(ownerId);
-      const data = readFarmData(ownerId);
+      const data = readFarmData(ownerId, user?.uid ?? null);
       setFarmNameState(data.farmName);
       setFarmIconState(data.farmIcon);
       setFieldNotes(data.fieldNotes);
@@ -321,14 +336,15 @@ export const FarmProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       setLivestockGroups(data.livestockGroups);
       setGrazingRotations(data.grazingRotations);
     }
+    syncManager.setActiveFarm(ownerId);
     setAuthReady(true);
-  }), []);
+  }), [selectedFarm?.ownerId, userId]);
 
   // Every account listens only to documents its Firestore rules permit it to read.
   useEffect(() => {
     if (!authReady || !activeOwnerId) return;
 
-    const subscribeCollection = <T,>(
+    const subscribeCollection = <T extends { id: string },>(
       collectionName: string,
       setter: React.Dispatch<React.SetStateAction<T[]>>
     ) => onSnapshot(
@@ -337,7 +353,9 @@ export const FarmProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       (snapshot) => {
         if (activeOwnerIdRef.current !== activeOwnerId) return;
         if (snapshot.empty && snapshot.metadata.fromCache) return;
-        setter(snapshot.docs.map((docSnap) => ({ ...docSnap.data(), id: docSnap.id } as T)));
+        const records = snapshot.docs.map((docSnap) => ({ ...docSnap.data(), id: docSnap.id } as T));
+        const pending = syncManager.getPendingQueue().filter((mutation) => mutation.collectionName === collectionName);
+        setter((previous) => overlayPendingRecords(records, previous, pending));
       },
       (error) => {
         console.error(`Firestore ${collectionName} sync failed for the signed-in account:`, error);
@@ -362,8 +380,10 @@ export const FarmProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       query(collection(db, 'farmSettings'), where('ownerId', '==', activeOwnerId)),
       (snapshot) => {
         if (activeOwnerIdRef.current !== activeOwnerId) return;
-        const general = snapshot.docs.find((entry) => entry.id === 'general');
-        const icon = snapshot.docs.find((entry) => entry.id === 'icon');
+        const general = snapshot.docs.find((entry) => entry.id === `${activeOwnerId}__general`) ??
+          snapshot.docs.find((entry) => entry.id === 'general');
+        const icon = snapshot.docs.find((entry) => entry.id === `${activeOwnerId}__icon`) ??
+          snapshot.docs.find((entry) => entry.id === 'icon');
         if (general?.data().farmName) setFarmNameState(general.data().farmName);
         if (icon?.data().type && icon?.data().value) {
           setFarmIconState({ type: icon.data().type, value: icon.data().value });
@@ -386,7 +406,7 @@ export const FarmProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     if (!authReady) return;
     const persist = (key: string, value: unknown) => {
       try {
-        localStorage.setItem(getStorageKey(key, activeOwnerId), JSON.stringify(value));
+        localStorage.setItem(farmCacheKey(key, activeOwnerId, viewerId), JSON.stringify(value));
       } catch (error) {
         console.error(`Failed to save local farm data for ${key}:`, error);
         reportError(error, 'storage', 'persist-farm-cache');
@@ -430,6 +450,7 @@ export const FarmProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   };
 
   const deleteFieldNote = (id: string) => {
+    requireFarmOwner();
     setFieldNotes(prev => prev.filter(n => n.id !== id));
     syncManager.enqueueMutation('fieldNotes', id, 'delete');
   };
@@ -446,14 +467,15 @@ export const FarmProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const saveNewAnimals = async (newAnimals: Animal[]) => {
     if (!newAnimals.length) return;
     const user = auth.currentUser;
-    if (!user || user.uid !== activeOwnerIdRef.current) {
+    if (!user || !activeOwnerIdRef.current || user.uid !== viewerId) {
       throw new Error('Sign in with Google and connect to add animals.');
     }
+    const farmOwnerId = activeOwnerIdRef.current;
     if (subscriptionLoading || subscriptionError) {
       throw new Error('Your subscription could not be verified. Connect and try again.');
     }
     if (!navigator.onLine) {
-      if (!isPro || (subscription.plan === 'trial' && !isLifetimeAccess)) {
+      if (!isPro || (!selectedFarm && subscription.plan === 'trial' && !isLifetimeAccess)) {
         throw new Error('Connect to the internet to add animals on your current plan.');
       }
       if (maxAnimals !== Infinity && animals.length + newAnimals.length > maxAnimals) {
@@ -464,7 +486,7 @@ export const FarmProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     }
     for (let offset = 0; offset < newAnimals.length; offset += 100) {
       try {
-        await writeAnimals(user, newAnimals.slice(offset, offset + 100), 'create', false, getActorName());
+        await writeAnimals(user, newAnimals.slice(offset, offset + 100), 'create', false, getActorName(user.uid !== farmOwnerId), farmOwnerId);
       } catch (error) {
         if (offset > 0) {
           throw new Error('Some animals may already have been saved. Check your herd before retrying.');
@@ -494,7 +516,7 @@ export const FarmProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       ] : []
     };
     await saveNewAnimals([newAnimal]);
-    if (activeOwnerIdRef.current !== ownerId || (auth.currentUser?.uid ?? null) !== ownerId) {
+    if (activeOwnerIdRef.current !== ownerId || (auth.currentUser?.uid ?? null) !== viewerId) {
       throw new Error('The signed-in account changed while the animal was being saved.');
     }
     setAnimals(prev => prev.some((animal) => animal.id === newAnimal.id) ? prev : [newAnimal, ...prev]);
@@ -539,9 +561,12 @@ export const FarmProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
         if (existing) {
           if (updateExisting) {
+            const history = data.status !== existing.status
+              ? recordStatus(existing, data.status, { date: '' }) : existing.statusHistory;
             const updatedAnimal: Animal = {
               ...existing,
               ...data,
+              ...(history ? { statusHistory: history } : {}),
               id: existing.id,
               tagNumber: existing.tagNumber, // preserve exact original casing if present
               createdAt: existing.createdAt,
@@ -631,7 +656,7 @@ export const FarmProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
     buildList(animals);
     await saveNewAnimals(newAnimals);
-    if (activeOwnerIdRef.current !== ownerId || (auth.currentUser?.uid ?? null) !== ownerId) {
+    if (activeOwnerIdRef.current !== ownerId || (auth.currentUser?.uid ?? null) !== viewerId) {
       throw new Error('The signed-in account changed while animals were being saved.');
     }
     const changedById = new Map([...newAnimals, ...changedAnimals].map((animal) => [animal.id, animal]));
@@ -653,11 +678,12 @@ export const FarmProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     };
   };
 
-  const updateAnimal = (id: string, updates: Partial<Animal>) => {
+  const updateAnimal = (id: string, updates: Partial<Animal>, statusDetails?: Omit<AnimalStatusRecord, 'status'>) => {
     const now = new Date().toISOString();
     setAnimals(prev => prev.map(a => {
       if (a.id === id) {
-        const updated = { ...a, ...updates, updatedAt: now };
+        const history = updates.statusHistory ?? recordStatus(a, updates.status ?? a.status, statusDetails);
+        const updated = { ...a, ...updates, ...(history ? { statusHistory: history } : {}), updatedAt: now };
         syncManager.enqueueMutation('animals', id, 'update', updated);
         return updated;
       }
@@ -666,6 +692,7 @@ export const FarmProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   };
 
   const deleteAnimal = (id: string) => {
+    requireFarmOwner();
     setAnimals(prev => prev.filter(a => a.id !== id));
     syncManager.enqueueMutation('animals', id, 'delete');
   };
@@ -708,6 +735,7 @@ export const FarmProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
           const updatedAnimal = {
             ...a,
             status: 'Quarantined' as const,
+            ...(a.status !== 'Quarantined' ? { statusHistory: recordStatus(a, 'Quarantined', { date: recordData.date }) } : {}),
             pasture: recordData.isolationLocation || a.pasture,
             notes: a.notes 
               ? `${a.notes} | Isolated in ${recordData.isolationLocation} (${recordData.estimatedIsolationDays || 7}d)` 
@@ -736,6 +764,7 @@ export const FarmProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
             const updatedAnimal = {
               ...a,
               status: 'Quarantined' as const,
+              ...(a.status !== 'Quarantined' ? { statusHistory: recordStatus(a, 'Quarantined', { date: updates.date || localDate() }) } : {}),
               pasture: updates.isolationLocation || a.pasture,
               updatedAt: new Date().toISOString()
             };
@@ -749,6 +778,7 @@ export const FarmProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   };
 
   const deleteMedicalRecord = (id: string) => {
+    requireFarmOwner();
     setMedicalRecords(prev => prev.filter(m => m.id !== id));
     syncManager.enqueueMutation('medicalRecords', id, 'delete');
   };
@@ -759,6 +789,7 @@ export const FarmProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         const updatedAnimal = {
           ...a,
           status: 'Active' as const,
+          ...(a.status !== 'Active' ? { statusHistory: recordStatus(a, 'Active') } : {}),
           pasture: returnPasture,
           updatedAt: new Date().toISOString()
         };
@@ -795,6 +826,7 @@ export const FarmProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   };
 
   const deleteHarvestYield = (id: string) => {
+    requireFarmOwner();
     setHarvestYields(prev => prev.filter(h => h.id !== id));
     syncManager.enqueueMutation('harvests', id, 'delete');
   };
@@ -816,6 +848,7 @@ export const FarmProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   };
 
   const deleteAnimalHarvest = (id: string) => {
+    requireFarmOwner();
     setAnimalHarvests(prev => prev.filter(ah => ah.id !== id));
     syncManager.enqueueMutation('animalHarvests', id, 'delete');
   };
@@ -845,6 +878,7 @@ export const FarmProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   };
 
   const deleteBreedingRecord = (id: string) => {
+    requireFarmOwner();
     setBreedingRecords(prev => prev.filter(b => b.id !== id));
     syncManager.enqueueMutation('breedingRecords', id, 'delete');
   };
@@ -882,6 +916,7 @@ export const FarmProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   };
 
   const deleteGrazingRotation = (id: string) => {
+    requireFarmOwner();
     setGrazingRotations(prev => prev.filter(r => r.id !== id));
     syncManager.enqueueMutation('grazingRotations', id, 'delete');
   };
@@ -1113,7 +1148,8 @@ export const FarmProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   // Reset & Backup tools
   const resetToDemoData = () => {
-    localStorage.removeItem(getStorageKey(STORAGE_KEYS.IS_CLEARED_FRESH, activeOwnerId));
+    requireFarmOwner();
+    localStorage.removeItem(farmCacheKey(STORAGE_KEYS.IS_CLEARED_FRESH, activeOwnerId, viewerId));
     setAnimals(INITIAL_ANIMALS);
     setMedicalRecords(INITIAL_MEDICAL_RECORDS);
     setHarvestYields(INITIAL_HARVEST_YIELDS);
@@ -1136,16 +1172,17 @@ export const FarmProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       STORAGE_KEYS.LIVESTOCK_GROUPS,
       STORAGE_KEYS.GRAZING,
       STORAGE_KEYS.FIELD_NOTES
-    ].forEach((key) => localStorage.removeItem(getStorageKey(key, activeOwnerId)));
+    ].forEach((key) => localStorage.removeItem(farmCacheKey(key, activeOwnerId, viewerId)));
 
     syncManager.clearQueue();
   };
 
   const clearAllData = async (options: { keepPastures?: boolean; newFarmName?: string } = {}) => {
+    requireFarmOwner();
     const keepPastures = options.keepPastures ?? true;
 
     // 1. Mark as freshly cleared
-    localStorage.setItem(getStorageKey(STORAGE_KEYS.IS_CLEARED_FRESH, activeOwnerId), 'true');
+    localStorage.setItem(farmCacheKey(STORAGE_KEYS.IS_CLEARED_FRESH, activeOwnerId, viewerId), 'true');
 
     // 2. Clear React state immediately
     setAnimals([]);
@@ -1182,7 +1219,7 @@ export const FarmProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       [STORAGE_KEYS.PASTURES, keepPastures ? STARTER_PASTURES : []]
     ];
     emptyCollections.forEach(([key, value]) => {
-      localStorage.setItem(getStorageKey(key, activeOwnerId), JSON.stringify(value));
+      localStorage.setItem(farmCacheKey(key, activeOwnerId, viewerId), JSON.stringify(value));
     });
 
     // 4. Clear pending sync mutations so demo items are not queued
@@ -1227,6 +1264,7 @@ export const FarmProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   };
 
   const importDataJSON = (jsonStr: string): boolean => {
+    requireFarmOwner();
     try {
       const parsed = JSON.parse(jsonStr);
       if (Array.isArray(parsed.animals)) {
@@ -1260,11 +1298,13 @@ export const FarmProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   };
 
   const exportLivestockCSV = (): string => {
-    const headers = ['Tag Number', 'Name', 'Registration #', 'Horn Status', 'Breed', 'Species', 'Sex', 'DOB', 'Status', 'Pasture', 'Current Weight (lbs)', 'Sire Tag', 'Dam Tag', 'Progeny Count'];
+    const headers = ['Tag Number', 'Scrapie Tag', 'Name', 'Registration #', 'Horn Status', 'Breed', 'Species', 'Sex', 'DOB', 'Status', 'Status Date', 'Sale Amount ($)', 'Sold To', 'Pasture', 'Current Weight (lbs)', 'Sire Tag', 'Dam Tag', 'Progeny Count'];
     const rows = animals.map(a => {
       const progeny = getProgenyForAnimal(a.tagNumber);
+      const currentStatus = currentStatusRecord(a);
       return [
         `"${a.tagNumber}"`,
+        `"${(a.scrapieTag || '').replace(/"/g, '""')}"`,
         `"${a.name || ''}"`,
         `"${a.registrationNumber || ''}"`,
         `"${a.hornsDescription || ''}"`,
@@ -1273,6 +1313,9 @@ export const FarmProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         `"${a.sex}"`,
         `"${a.dateOfBirth}"`,
         `"${a.status}"`,
+        `"${currentStatus?.date || ''}"`,
+        currentStatus?.saleAmount ?? '',
+        `"${(currentStatus?.soldTo || '').replace(/"/g, '""')}"`,
         `"${a.pasture || ''}"`,
         a.currentWeightLbs || '',
         `"${a.sireTag || ''}"`,

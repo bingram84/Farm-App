@@ -6,7 +6,9 @@
 
 import React, { useState } from 'react';
 import { useFarm } from '../context/FarmContext';
+import { useFarmSharing } from '../context/FarmSharingContext';
 import { FieldNote, Sex, Species } from '../types/farm';
+import { speciesLabel } from '../utils/speciesLabel';
 import {
   FileText,
   Plus,
@@ -38,6 +40,7 @@ export const FieldNotesView: React.FC<FieldNotesViewProps> = ({
   onSelectAnimalByTag
 }) => {
   const { fieldNotes, addFieldNote, updateFieldNote, deleteFieldNote, animals } = useFarm();
+  const { selectedFarm } = useFarmSharing();
 
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingNote, setEditingNote] = useState<FieldNote | null>(null);
@@ -296,7 +299,7 @@ export const FieldNotesView: React.FC<FieldNotesViewProps> = ({
                       </div>
                       {note.species && (
                         <span className="inline-block mt-1 text-[11px] font-semibold text-stone-500">
-                          Species: {note.species}
+                          Species: {speciesLabel(note.species)}
                         </span>
                       )}
                     </div>
@@ -379,7 +382,7 @@ export const FieldNotesView: React.FC<FieldNotesViewProps> = ({
                     >
                       <Edit2 className="w-4 h-4" />
                     </button>
-                    <button
+                    {!selectedFarm && <button
                       onClick={() => {
                         if (confirm('Delete this field note?')) {
                           deleteFieldNote(note.id);
@@ -389,7 +392,7 @@ export const FieldNotesView: React.FC<FieldNotesViewProps> = ({
                       title="Delete Note"
                     >
                       <Trash2 className="w-4 h-4" />
-                    </button>
+                    </button>}
                   </div>
 
                   {/* Primary Migration Action */}
@@ -573,8 +576,8 @@ export const FieldNotesView: React.FC<FieldNotesViewProps> = ({
                       <option value="Cattle">Cattle</option>
                       <option value="Sheep">Sheep</option>
                       <option value="Goat">Goat</option>
-                      <option value="Swine">Swine</option>
-                      <option value="Equine">Equine</option>
+                      <option value="Swine">Pigs</option>
+                      <option value="Equine">Horses</option>
                     </select>
                   </div>
 

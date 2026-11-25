@@ -9,6 +9,7 @@ import type { User } from 'firebase/auth';
 import { db, auth } from './googleAuth';
 import { reportError } from './errorReporting';
 import { writeAnimals } from './animalWrites';
+import { combineQueuedMutation, legacyQueuedMutationAction, mutationBelongsToFarm } from './farmScope';
 
 export interface PendingMutation {
   id: string;
@@ -19,6 +20,7 @@ export interface PendingMutation {
   timestamp: string;
   retryCount?: number;
   ownerId: string | null;
+  actorId?: string;
   actorName?: string;
   activityId?: string;
 }
@@ -27,9 +29,9 @@ const STORAGE_KEY = 'agricore_offline_sync_queue_v1';
 const LAST_SYNC_KEY = 'agricore_last_synced_at_v1';
 const FARM_PROFILE_KEY = 'qk_farm_local_operator';
 
-export const getActorName = () => {
+export const getActorName = (useGoogleName = false) => {
   try {
-    const savedProfile = localStorage.getItem(FARM_PROFILE_KEY);
+    const savedProfile = useGoogleName ? null : localStorage.getItem(FARM_PROFILE_KEY);
     if (savedProfile) {
       const profile = JSON.parse(savedProfile) as { displayName?: string };
       if (profile.displayName?.trim()) return profile.displayName.trim();
@@ -52,6 +54,7 @@ class OfflineSyncManager {
   private listeners: Set<SyncListener> = new Set();
   private isOnline: boolean = typeof navigator !== 'undefined' ? navigator.onLine : true;
   private isSyncing: boolean = false;
+  private activeFarmId: string | null = auth.currentUser?.uid ?? null;
   private lastSyncedAt: string | null = null;
 
   constructor() {
@@ -59,6 +62,7 @@ class OfflineSyncManager {
     this.loadLastSynced();
     this.initNetworkListeners();
     onAuthStateChanged(auth, (user) => {
+      this.activeFarmId = user?.uid ?? null;
       this.notifyListeners();
       if (user && this.isOnline) {
         this.flushQueue();
@@ -131,8 +135,9 @@ class OfflineSyncManager {
   }
 
   public getStatus() {
-    const ownerId = auth.currentUser?.uid ?? null;
-    const pendingCount = this.queue.filter((mutation) => mutation.ownerId === ownerId).length;
+    const actorId = auth.currentUser?.uid ?? null;
+    const pendingCount = this.queue.filter((mutation) =>
+      mutationBelongsToFarm(mutation, this.activeFarmId, actorId)).length;
     return {
       isOnline: this.isOnline,
       isSyncing: this.isSyncing,
@@ -142,8 +147,15 @@ class OfflineSyncManager {
   }
 
   public getPendingQueue(): PendingMutation[] {
-    const ownerId = auth.currentUser?.uid ?? null;
-    return this.queue.filter((mutation) => mutation.ownerId === ownerId);
+    const actorId = auth.currentUser?.uid ?? null;
+    return this.queue.filter((mutation) =>
+      mutationBelongsToFarm(mutation, this.activeFarmId, actorId));
+  }
+
+  public setActiveFarm(ownerId: string | null) {
+    this.activeFarmId = ownerId;
+    this.notifyListeners();
+    if (ownerId && this.isOnline) void this.flushQueue();
   }
 
   public enqueueMutation(
@@ -152,13 +164,15 @@ class OfflineSyncManager {
     type: 'set' | 'update' | 'delete',
     data?: any
   ) {
-    const ownerId = auth.currentUser?.uid ?? null;
-    if (!ownerId) return;
+    const actorId = auth.currentUser?.uid ?? null;
+    const ownerId = this.activeFarmId;
+    if (!actorId || !ownerId) return;
     const mutationId = `${type}-${collectionName}-${docId}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     
     // Replace existing pending mutation for same docId if present
     const existingIdx = this.queue.findIndex(
-      (m) => m.ownerId === ownerId && m.collectionName === collectionName && m.docId === docId
+      (m) => mutationBelongsToFarm(m, ownerId, actorId) &&
+        m.collectionName === collectionName && m.docId === docId
     );
 
     const mutation: PendingMutation = {
@@ -170,12 +184,13 @@ class OfflineSyncManager {
       timestamp: new Date().toISOString(),
       retryCount: 0,
       ownerId,
-      actorName: getActorName(),
+      actorId,
+      actorName: getActorName(actorId !== ownerId),
       activityId: `activity-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     };
 
     if (existingIdx >= 0) {
-      this.queue[existingIdx] = mutation;
+      this.queue[existingIdx] = combineQueuedMutation(this.queue[existingIdx], mutation);
     } else {
       this.queue.push(mutation);
     }
@@ -189,8 +204,11 @@ class OfflineSyncManager {
   }
 
   public async flushQueue(): Promise<{ success: boolean; syncedCount: number }> {
-    const ownerId = auth.currentUser?.uid ?? null;
-    if (!ownerId || this.isSyncing || !this.queue.some((mutation) => mutation.ownerId === ownerId)) {
+    const actorId = auth.currentUser?.uid ?? null;
+    const ownerId = this.activeFarmId;
+    const belongsToFarm = (mutation: PendingMutation) =>
+      mutationBelongsToFarm(mutation, ownerId, actorId);
+    if (!ownerId || !actorId || this.isSyncing || !this.queue.some(belongsToFarm)) {
       return { success: true, syncedCount: 0 };
     }
 
@@ -199,19 +217,26 @@ class OfflineSyncManager {
 
     let syncedCount = 0;
     let failed = false;
-    const itemsToProcess = this.queue.filter((mutation) => mutation.ownerId === ownerId);
+    const itemsToProcess = this.queue.filter(belongsToFarm);
 
     for (const item of itemsToProcess) {
-      if (auth.currentUser?.uid !== ownerId) break;
+      if (auth.currentUser?.uid !== actorId || this.activeFarmId !== ownerId) break;
       try {
-        const docRef = doc(db, item.collectionName, item.docId);
+        const legacyAction = legacyQueuedMutationAction(item);
+        if (legacyAction.discard) {
+          console.warn('Removed an obsolete queued subscription write; subscriptions are managed by the server.');
+          this.queue = this.queue.filter((m) => m.id !== item.id);
+          this.saveQueue();
+          continue;
+        }
+        const docRef = doc(db, item.collectionName, legacyAction.docId);
 
         if (item.type === 'delete') {
           await deleteDoc(docRef);
         } else if (item.collectionName === 'animals') {
           const user: User | null = auth.currentUser;
-          if (!user || user.uid !== ownerId) throw new Error('The signed-in account changed during synchronization.');
-          await writeAnimals(user, [{ ...item.data, id: item.docId }], 'restore', item.type === 'update');
+          if (!user || user.uid !== actorId) throw new Error('The signed-in account changed during synchronization.');
+          await writeAnimals(user, [{ ...item.data, id: item.docId }], 'restore', item.type === 'update', undefined, ownerId);
         } else {
           const payload = {
             ...item.data,
@@ -224,10 +249,11 @@ class OfflineSyncManager {
         await setDoc(doc(db, 'activityLog', item.activityId || item.id), {
           action: item.type,
           collectionName: item.collectionName,
-          docId: item.docId,
+          docId: legacyAction.docId,
           actorName: item.actorName || 'Farm user',
           timestamp: item.timestamp,
           ownerId,
+          actorId,
         });
 
         // Remove from queue upon successful write
@@ -255,12 +281,13 @@ class OfflineSyncManager {
       this.notifyListeners();
     }
 
-    const nextOwnerId = auth.currentUser?.uid ?? null;
+    const nextOwnerId = this.activeFarmId;
+    const nextActorId = auth.currentUser?.uid ?? null;
     if (
-      nextOwnerId &&
-      (nextOwnerId !== ownerId || (!failed && syncedCount > 0)) &&
+      nextOwnerId && nextActorId &&
+      (nextOwnerId !== ownerId || nextActorId !== actorId || (!failed && syncedCount > 0)) &&
       this.isOnline &&
-      this.queue.some((mutation) => mutation.ownerId === nextOwnerId)
+      this.queue.some((mutation) => mutationBelongsToFarm(mutation, nextOwnerId, nextActorId))
     ) {
       setTimeout(() => {
         void this.flushQueue();
@@ -268,14 +295,15 @@ class OfflineSyncManager {
     }
 
     return {
-      success: !this.queue.some((mutation) => mutation.ownerId === ownerId),
+      success: !this.queue.some(belongsToFarm),
       syncedCount,
     };
   }
 
   public clearQueue() {
-    const ownerId = auth.currentUser?.uid ?? null;
-    this.queue = this.queue.filter((mutation) => mutation.ownerId !== ownerId);
+    const actorId = auth.currentUser?.uid ?? null;
+    this.queue = this.queue.filter((mutation) =>
+      !mutationBelongsToFarm(mutation, this.activeFarmId, actorId));
     this.saveQueue();
   }
 

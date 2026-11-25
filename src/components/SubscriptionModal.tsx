@@ -1,6 +1,6 @@
 import React from 'react';
 import { Capacitor } from '@capacitor/core';
-import { useSubscription } from '../context/SubscriptionContext';
+import { usePersonalSubscription } from '../context/SubscriptionContext';
 import { useFarm } from '../context/FarmContext';
 import { FarmBadgeIcon } from './FarmBadgeIcon';
 import { SubscriptionPlan } from '../types/subscription';
@@ -33,7 +33,7 @@ export const SubscriptionModal: React.FC = () => {
     purchaseLoading,
     purchaseError,
     purchasePlan
-  } = useSubscription();
+  } = usePersonalSubscription();
 
   const { farmName, animals } = useFarm();
   const currentCount = animals.length;

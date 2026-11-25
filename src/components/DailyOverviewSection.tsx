@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { useFarm } from '../context/FarmContext';
 import { Animal, MedicalRecord, BreedingRecord, GrazingRotation, Pasture, Species } from '../types/farm';
+import { speciesLabel } from '../utils/speciesLabel';
 import { 
   AlertTriangle, 
   Baby, 
@@ -251,7 +252,7 @@ export const DailyOverviewSection: React.FC<DailyOverviewSectionProps> = ({
           date: rot.startDate,
           category: 'pasture',
           title: `Move ${rot.groupName} into ${rot.pastureName}`,
-          subtext: `Scheduled entry for ${rot.headCount} ${rot.species} · Plan stay through ${rot.endDate}`,
+          subtext: `Scheduled entry for ${rot.headCount} ${speciesLabel(rot.species)} · Plan stay through ${rot.endDate}`,
           pastureName: rot.pastureName,
           urgency: rot.startDate <= todayStr ? 'high' : 'medium',
           actionLabel: 'Start Rotation'
@@ -280,7 +281,7 @@ export const DailyOverviewSection: React.FC<DailyOverviewSectionProps> = ({
           date: brd.expectedDueDate,
           category: 'birth',
           title: `Expected Delivery: ${brd.damTag} (${brd.damName})`,
-          subtext: `${brd.species} Dam bred to Sire ${brd.sireTag}. Due for birth inspection.`,
+          subtext: `${speciesLabel(brd.species)} Dam bred to Sire ${brd.sireTag}. Due for birth inspection.`,
           animalTag: brd.damTag,
           animalName: brd.damName,
           urgency: brd.expectedDueDate <= todayStr ? 'high' : 'medium',
@@ -364,7 +365,7 @@ Date: ${formattedToday}
 ${sickAnimals.map(a => `• [${a.tagNumber}] ${a.name} (${a.breed}) — Location: ${a.pasture || 'Sick Bay'}\n  Status: ${a.status} | Notes: ${a.notes || 'Under care'}`).join('\n') || 'None. All livestock healthy.'}
 
 2. SOON TO BE BIRTHED ANIMALS (${priorityBirths.length} head next 14 days)
-${priorityBirths.map(b => `• Dam: [${b.record.damTag}] ${b.record.damName} (${b.record.species})\n  Due: ${b.record.expectedDueDate} (${b.diffDays <= 0 ? 'DUE TODAY' : `in ${b.diffDays} days`}) | Location: ${b.matchedDam?.pasture || 'Pasture'}`).join('\n') || 'No imminent deliveries in next 14 days.'}
+${priorityBirths.map(b => `• Dam: [${b.record.damTag}] ${b.record.damName} (${speciesLabel(b.record.species)})\n  Due: ${b.record.expectedDueDate} (${b.diffDays <= 0 ? 'DUE TODAY' : `in ${b.diffDays} days`}) | Location: ${b.matchedDam?.pasture || 'Pasture'}`).join('\n') || 'No imminent deliveries in next 14 days.'}
 
 3. DAYS IN WHICH PASTURE (${pastureOccupancies.length} active paddocks)
 ${pastureOccupancies.map(p => `• ${p.rotation.pastureName}: ${p.daysElapsed} DAYS IN PASTURE (Target: ${p.plannedTotalDays}d, ${p.daysRemaining}d remaining)\n  Herd: ${p.rotation.groupName} (${p.rotation.headCount} head) | Status: ${p.isOverdue ? 'OVERDUE FOR ROTATION' : p.isMoveSoon ? 'MOVE SOON' : 'ON TRACK'}`).join('\n')}
@@ -617,7 +618,7 @@ Generated at: ${new Date().toLocaleTimeString()}
                           <span>{animal.tagNumber}</span>
                           {animal.name && <span className="text-stone-800 font-sans font-semibold">"{animal.name}"</span>}
                         </button>
-                        <span className="text-xs text-stone-500">· {animal.breed} · {animal.species}</span>
+                        <span className="text-xs text-stone-500">· {animal.breed} · {speciesLabel(animal.species)}</span>
                         <span className="px-2 py-0.5 text-[11px] font-bold rounded-md bg-rose-100 text-rose-800 border border-rose-200">
                           {animal.status}
                         </span>
@@ -741,7 +742,7 @@ Generated at: ${new Date().toLocaleTimeString()}
                           <span>{record.damTag}</span>
                           <span className="text-stone-800 font-sans font-semibold">"{record.damName}"</span>
                         </button>
-                        <span className="text-xs text-stone-500">· {record.species}</span>
+                        <span className="text-xs text-stone-500">· {speciesLabel(record.species)}</span>
                         
                         {/* Countdown Badge */}
                         <span className={`px-2.5 py-0.5 text-xs font-bold rounded-md border ${
@@ -923,7 +924,7 @@ Generated at: ${new Date().toLocaleTimeString()}
                       <div className="mt-2 text-xs text-stone-600 flex items-center justify-between">
                         <span className="font-semibold text-stone-800">{rotation.groupName}</span>
                         <span className="font-mono font-bold text-purple-950 bg-purple-50 px-2 py-0.5 rounded border border-purple-200">
-                          {rotation.headCount} {rotation.species}
+                          {rotation.headCount} {speciesLabel(rotation.species)}
                         </span>
                       </div>
                     </div>
@@ -1203,7 +1204,7 @@ Generated at: ${new Date().toLocaleTimeString()}
                   <option value="">-- Choose Herd / Group --</option>
                   {grazingRotations.filter(r => r.status === 'Active').map(r => (
                     <option key={r.id} value={r.groupId}>
-                      {r.groupName} ({r.headCount} {r.species}) — currently in {r.pastureName}
+                      {r.groupName} ({r.headCount} {speciesLabel(r.species)}) — currently in {r.pastureName}
                     </option>
                   ))}
                 </select>
@@ -1278,7 +1279,7 @@ Generated at: ${new Date().toLocaleTimeString()}
                   {recoveredModalAnimal.tagNumber} {recoveredModalAnimal.name ? `— "${recoveredModalAnimal.name}"` : ''}
                 </div>
                 <div className="text-stone-500 text-[11px] mt-0.5">
-                  {recoveredModalAnimal.breed} · {recoveredModalAnimal.species} · Currently in {recoveredModalAnimal.pasture || 'Sick Bay'}
+                  {recoveredModalAnimal.breed} · {speciesLabel(recoveredModalAnimal.species)} · Currently in {recoveredModalAnimal.pasture || 'Sick Bay'}
                 </div>
               </div>
 

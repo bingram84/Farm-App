@@ -10,6 +10,8 @@ import { auth, db, googleSignIn, logoutGoogle, initAuth, formatAuthErrorMessage 
 import { LogIn, LogOut, ChevronDown, FileText, CheckCircle2, User as UserIcon, RefreshCw } from 'lucide-react';
 import { CenteredOverlay } from './CenteredOverlay';
 import { reportError } from '../utils/errorReporting';
+import { useFarmSharing } from '../context/FarmSharingContext';
+import { FarmSharingModal } from './FarmSharingModal';
 
 interface GoogleAccountButtonProps {
   onOpenReportModal?: () => void;
@@ -53,6 +55,8 @@ export const GoogleAccountButton: React.FC<GoogleAccountButtonProps> = ({
   const [profileNameInput, setProfileNameInput] = useState<string>('');
   const [recentActivity, setRecentActivity] = useState<ActivityEntry[]>([]);
   const [activityError, setActivityError] = useState<string | null>(null);
+  const [showSharing, setShowSharing] = useState(false);
+  const { available: sharingAvailable, selectedFarm } = useFarmSharing();
 
   useEffect(() => {
     const unsubscribe = initAuth((user) => {
@@ -72,7 +76,7 @@ export const GoogleAccountButton: React.FC<GoogleAccountButtonProps> = ({
     return onSnapshot(
       query(
         collection(db, 'activityLog'),
-        where('ownerId', '==', currentUser.uid),
+        where('ownerId', '==', selectedFarm?.ownerId ?? currentUser.uid),
         orderBy('timestamp', 'desc'),
         limit(8)
       ),
@@ -86,7 +90,7 @@ export const GoogleAccountButton: React.FC<GoogleAccountButtonProps> = ({
         setActivityError('Recent activity is unavailable. Firestore activity indexes may still be deploying.');
       }
     );
-  }, [dropdownOpen, currentUser]);
+  }, [dropdownOpen, currentUser, selectedFarm?.ownerId]);
 
   const handleSignIn = async () => {
     setLoading(true);
@@ -279,6 +283,12 @@ export const GoogleAccountButton: React.FC<GoogleAccountButtonProps> = ({
 
           {/* Quick Actions */}
           <div className="py-1">
+            {sharingAvailable && (
+              <button type="button" onClick={() => { setDropdownOpen(false); setShowSharing(true); }}
+                className="w-full text-left px-4 py-2 text-xs text-stone-200 font-medium hover:bg-stone-850 hover:text-emerald-300">
+                Shared farms{selectedFarm ? `: ${selectedFarm.farmName}` : ''}
+              </button>
+            )}
             <button
               onClick={() => {
                 setDropdownOpen(false);
@@ -347,6 +357,7 @@ export const GoogleAccountButton: React.FC<GoogleAccountButtonProps> = ({
           </>
         )}
       </CenteredOverlay>
+      <FarmSharingModal isOpen={showSharing} onClose={() => setShowSharing(false)} />
       <CenteredOverlay
         isOpen={showProfileModal}
         onClose={() => setShowProfileModal(false)}

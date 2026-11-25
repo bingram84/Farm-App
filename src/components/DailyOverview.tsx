@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useFarm } from '../context/FarmContext';
 import { Animal, MedicalRecord, BreedingRecord, GrazingRotation } from '../types/farm';
+import { speciesLabel } from '../utils/speciesLabel';
 import { generateVoiceBriefing } from '../utils/voiceBriefing';
 import { speakText } from '../utils/speechRecognition';
 import { 
@@ -641,7 +642,7 @@ export const DailyOverview: React.FC<DailyOverviewProps> = ({
                         {animal.name && <span className="font-sans font-semibold text-stone-900">"{animal.name}"</span>}
                       </button>
 
-                      <span className="text-xs text-stone-500">· {animal.breed} ({animal.species})</span>
+                      <span className="text-xs text-stone-500">· {animal.breed} ({speciesLabel(animal.species)})</span>
                       <span className="text-xs text-stone-400">· {animal.sex}</span>
 
                       {/* Status badge */}
@@ -839,7 +840,7 @@ export const DailyOverview: React.FC<DailyOverviewProps> = ({
                           </span>
                         )}
 
-                        <span className="text-xs text-stone-500">· {record.species} ({eventName})</span>
+                        <span className="text-xs text-stone-500">· {speciesLabel(record.species)} ({eventName})</span>
 
                         {/* Urgency Badge */}
                         {isOverdue && (
@@ -1051,7 +1052,7 @@ export const DailyOverview: React.FC<DailyOverviewProps> = ({
                       </div>
                       <div>
                         <span className="text-stone-400 block text-[10px]">Species</span>
-                        <span className="font-medium text-stone-800">{rotation.species}</span>
+                        <span className="font-medium text-stone-800">{speciesLabel(rotation.species)}</span>
                       </div>
                       <div>
                         <span className="text-stone-400 block text-[10px]">Entry Date</span>

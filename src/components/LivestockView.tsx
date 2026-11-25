@@ -1,7 +1,9 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { useFarm } from '../context/FarmContext';
+import { useFarmSharing } from '../context/FarmSharingContext';
 import { useSubscription } from '../context/SubscriptionContext';
 import { Animal, Species, Sex } from '../types/farm';
+import { speciesLabel } from '../utils/speciesLabel';
 import { 
   Search, 
   Filter, 
@@ -53,6 +55,7 @@ export const LivestockView: React.FC<LivestockViewProps> = ({
   onOpenHerdMigration
 }) => {
   const { animals, fieldNotes, deleteAnimal, getProgenyForAnimal, exportLivestockCSV } = useFarm();
+  const { selectedFarm } = useFarmSharing();
   const { hasQRCodeAccess, canAddAnimal, openSubscriptionModal } = useSubscription();
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -155,6 +158,7 @@ export const LivestockView: React.FC<LivestockViewProps> = ({
         (animal.status && animal.status.toLowerCase().includes(q)) ||
         (animal.pasture && animal.pasture.toLowerCase().includes(q)) ||
         (animal.rfid && animal.rfid.toLowerCase().includes(q)) ||
+        (animal.scrapieTag && animal.scrapieTag.toLowerCase().includes(q)) ||
         (animal.damTag && animal.damTag.toLowerCase().includes(q)) ||
         (animal.sireTag && animal.sireTag.toLowerCase().includes(q)) ||
         (animal.registrationNumber && animal.registrationNumber.toLowerCase().includes(q)) ||
@@ -295,7 +299,7 @@ export const LivestockView: React.FC<LivestockViewProps> = ({
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search tag #, breed, or status (e.g., Active, Quarantined)..."
+                placeholder="Search ear tag, scrapie tag, breed, or status..."
                 className="w-full pl-9 pr-24 py-2 bg-stone-50 border border-stone-200 rounded-lg text-sm sm:text-xs placeholder-stone-400 focus:outline-none focus:ring-2 focus:ring-purple-800 focus:bg-white transition-all min-h-[44px] sm:min-h-0 font-medium text-stone-900"
               />
               <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
@@ -321,7 +325,7 @@ export const LivestockView: React.FC<LivestockViewProps> = ({
 
           {/* Species Segmented Button Tab */}
           <div className="flex items-center gap-1 p-1 bg-stone-100 rounded-lg overflow-x-auto">
-            {['All', 'Cattle', 'Sheep', 'Swine', 'Goat'].map((species) => (
+            {['All', 'Cattle', 'Sheep', 'Swine', 'Goat', 'Equine'].map((species) => (
               <button
                 key={species}
                 onClick={() => setSelectedSpecies(species)}
@@ -331,7 +335,7 @@ export const LivestockView: React.FC<LivestockViewProps> = ({
                     : 'text-stone-600 hover:text-stone-900'
                 }`}
               >
-                {species}
+                {speciesLabel(species)}
               </button>
             ))}
           </div>
@@ -471,6 +475,7 @@ export const LivestockView: React.FC<LivestockViewProps> = ({
 
                   <div className="mt-2.5 grid grid-cols-2 gap-2 text-xs text-stone-500">
                     <div>Sex & Age: <span className="text-stone-800 font-medium">{animal.sex} · {age}</span></div>
+                    <div>Status: <span className="text-stone-800 font-medium">{animal.status}</span></div>
                     <div>Location: <span className="text-stone-800 font-medium truncate">{animal.pasture || 'Unassigned'}</span></div>
                     <div>Lineage: <span className="text-stone-800 font-medium truncate">{animal.sireTag || animal.damTag ? `S: ${animal.sireTag || '—'} · D: ${animal.damTag || '—'}` : 'Foundation'}</span></div>
                     <div>Progeny: <span className="text-purple-800 font-bold font-mono">{progeny.length} offspring</span></div>
@@ -553,6 +558,7 @@ export const LivestockView: React.FC<LivestockViewProps> = ({
                   <th className="py-3 px-4 font-semibold">Horn Status</th>
                   <th className="py-3 px-4 font-semibold">Breed & Species</th>
                   <th className="py-3 px-4 font-semibold">Sex · Age</th>
+                  <th className="py-3 px-4 font-semibold">Status</th>
                   <th className="py-3 px-4 font-semibold">Pedigree (Sire / Dam)</th>
                   <th className="py-3 px-4 font-semibold">Progeny Offspring</th>
                   <th className="py-3 px-4 font-semibold">Location / Pasture</th>
@@ -624,7 +630,7 @@ export const LivestockView: React.FC<LivestockViewProps> = ({
                       {/* Breed & Species */}
                       <td className="py-3 px-4">
                         <div className="font-medium text-stone-800">{animal.breed}</div>
-                        <div className="text-stone-400 text-[11px]">{animal.species}</div>
+                        <div className="text-stone-400 text-[11px]">{speciesLabel(animal.species)}</div>
                       </td>
 
                       {/* Sex · Age */}
@@ -632,6 +638,10 @@ export const LivestockView: React.FC<LivestockViewProps> = ({
                         <span>{animal.sex}</span>
                         <span className="mx-1 text-stone-300">·</span>
                         <span className="font-mono text-stone-500">{age}</span>
+                      </td>
+
+                      <td className="py-3 px-4 whitespace-nowrap font-medium text-stone-700">
+                        {animal.status}
                       </td>
 
                       {/* Lineage / Parents */}
@@ -720,7 +730,7 @@ export const LivestockView: React.FC<LivestockViewProps> = ({
                             <Edit3 className="w-3.5 h-3.5" />
                           </button>
 
-                          <button
+                          {!selectedFarm && <button
                             onClick={() => {
                               if (confirm(`Are you sure you want to delete animal ${animal.tagNumber} (${animal.name})?`)) {
                                 deleteAnimal(animal.id);
@@ -730,7 +740,7 @@ export const LivestockView: React.FC<LivestockViewProps> = ({
                             className="p-1.5 text-stone-400 hover:text-red-600 hover:bg-stone-100 rounded"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
-                          </button>
+                          </button>}
                         </div>
                       </td>
                     </tr>

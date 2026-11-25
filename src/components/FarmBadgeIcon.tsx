@@ -24,7 +24,7 @@ const PRESET_EMBLEMS: Record<string, string> = {
   Mountain: '⛰️'
 };
 
-export const OFFICIAL_QK_LOGO = '/assets/aistudio/qklabs-logo-precision-hex-1024px__1__5b1b9ea4.png';
+export const OFFICIAL_QK_LOGO = `${import.meta.env.BASE_URL}assets/aistudio/qklabs-logo-precision-hex-1024px__1__5b1b9ea4.png`;
 
 export const FarmBadgeIcon: React.FC<FarmBadgeIconProps> = ({
   className = '',
@@ -92,7 +92,7 @@ export const FarmBadgeIcon: React.FC<FarmBadgeIconProps> = ({
         className="w-full h-full object-cover"
         onError={(e) => {
           // If relative path fails in any context, fallback to root icon.svg
-          (e.target as HTMLImageElement).src = '/icon.svg';
+          (e.target as HTMLImageElement).src = `${import.meta.env.BASE_URL}icon.svg`;
         }}
       />
     </div>

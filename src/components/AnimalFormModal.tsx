@@ -5,6 +5,7 @@ import { X, Beef, Mic, Sparkles, Check, ArrowRightCircle } from 'lucide-react';
 import { VoiceDictationButton } from './VoiceDictationButton';
 import { isSpeechRecognitionSupported, playAudioFeedback } from '../utils/speechRecognition';
 import { parseVoiceCommand } from '../utils/voiceParser';
+import { currentStatusRecord, localDate, recordStatus } from '../utils/animalStatus';
 
 interface AnimalFormModalProps {
   isOpen: boolean;
@@ -29,12 +30,16 @@ export const AnimalFormModal: React.FC<AnimalFormModalProps> = ({
 
   const [tagNumber, setTagNumber] = useState('');
   const [rfid, setRfid] = useState('');
+  const [scrapieTag, setScrapieTag] = useState('');
   const [name, setName] = useState('');
   const [breed, setBreed] = useState('Black Angus');
   const [species, setSpecies] = useState<Species>('Cattle');
   const [sex, setSex] = useState<Sex>('Female');
   const [dateOfBirth, setDateOfBirth] = useState(new Date().toISOString().split('T')[0]);
   const [status, setStatus] = useState<AnimalStatus>('Active');
+  const [statusDate, setStatusDate] = useState('');
+  const [saleAmount, setSaleAmount] = useState('');
+  const [soldTo, setSoldTo] = useState('');
   const [pasture, setPasture] = useState('');
   const [currentWeightLbs, setCurrentWeightLbs] = useState<string>('');
   const [birthWeightLbs, setBirthWeightLbs] = useState<string>('');
@@ -131,6 +136,11 @@ export const AnimalFormModal: React.FC<AnimalFormModalProps> = ({
   // Pre-fill when editing or when opened with an initial parent
   useEffect(() => {
     setSaveError(null);
+    const savedStatus = editAnimal ? currentStatusRecord(editAnimal) : undefined;
+    setScrapieTag(editAnimal?.scrapieTag ?? '');
+    setStatusDate(savedStatus?.date ?? '');
+    setSaleAmount(savedStatus?.saleAmount !== undefined ? String(savedStatus.saleAmount) : '');
+    setSoldTo(savedStatus?.soldTo ?? '');
     if (editAnimal) {
       setTagNumber(editAnimal.tagNumber);
       setRfid(editAnimal.rfid || '');
@@ -256,6 +266,7 @@ export const AnimalFormModal: React.FC<AnimalFormModalProps> = ({
     const animalPayload = {
       tagNumber: tagNumber.trim().toUpperCase(),
       rfid: rfid.trim() || undefined,
+      scrapieTag: scrapieTag.trim(),
       name: name.trim(),
       breed: breed.trim(),
       species,
@@ -282,15 +293,26 @@ export const AnimalFormModal: React.FC<AnimalFormModalProps> = ({
       hornsDescription: hornsDescription.trim() || undefined,
       notes: notes.trim() || undefined
     };
+    const amount = saleAmount.trim() ? Number(saleAmount) : undefined;
+    if (status === 'Sold' && amount !== undefined && (!Number.isFinite(amount) || amount < 0)) {
+      setSaveError('Enter a valid sale amount of zero or more.');
+      return;
+    }
+    const statusDetails = {
+      date: statusDate,
+      ...(status === 'Sold' && amount !== undefined ? { saleAmount: amount } : {}),
+      ...(status === 'Sold' && soldTo.trim() ? { soldTo: soldTo.trim() } : {}),
+    };
 
     setSaving(true);
     savingRef.current = true;
     setSaveError(null);
     try {
       if (editAnimal) {
-        updateAnimal(editAnimal.id, animalPayload);
+        updateAnimal(editAnimal.id, animalPayload, statusDetails);
       } else {
-        const createdAnimal = await addAnimal(animalPayload);
+        const history = recordStatus({ status }, status, statusDetails);
+        const createdAnimal = await addAnimal({ ...animalPayload, ...(history ? { statusHistory: history } : {}) });
         if (initialFieldNote && onMigrateSuccess) {
           onMigrateSuccess(initialFieldNote.id, createdAnimal.id, createdAnimal.tagNumber);
         }
@@ -431,14 +453,18 @@ export const AnimalFormModal: React.FC<AnimalFormModalProps> = ({
                 <label className="block text-stone-700 font-medium mb-1">Species</label>
                 <select
                   value={species}
-                  onChange={(e) => setSpecies(e.target.value as Species)}
+                  onChange={(e) => {
+                    const nextSpecies = e.target.value as Species;
+                    if (nextSpecies === 'Equine' && !editAnimal && !initialParent && breed === 'Black Angus') setBreed('');
+                    setSpecies(nextSpecies);
+                  }}
                   className="w-full px-3 py-2 bg-stone-50 border border-stone-200 rounded-md text-stone-900 focus:outline-none focus:ring-1 focus:ring-emerald-800 focus:bg-white"
                 >
                   <option value="Cattle">Cattle</option>
                   <option value="Sheep">Sheep</option>
                   <option value="Goat">Goat</option>
-                  <option value="Swine">Swine</option>
-                  <option value="Equine">Equine</option>
+                  <option value="Swine">Pigs</option>
+                  <option value="Equine">Horses</option>
                 </select>
               </div>
 
@@ -446,7 +472,7 @@ export const AnimalFormModal: React.FC<AnimalFormModalProps> = ({
                 <label className="block text-stone-700 font-medium mb-1">Breed</label>
                 <input
                   type="text"
-                  placeholder="e.g. Black Angus"
+                  placeholder={species === 'Equine' ? 'e.g. Quarter Horse' : 'e.g. Black Angus'}
                   value={breed}
                   onChange={(e) => setBreed(e.target.value)}
                   className="w-full px-3 py-2 bg-stone-50 border border-stone-200 rounded-md text-stone-900 focus:outline-none focus:ring-1 focus:ring-emerald-800 focus:bg-white"
@@ -464,7 +490,7 @@ export const AnimalFormModal: React.FC<AnimalFormModalProps> = ({
                   <option value="Male">Male (Sire / Bull / Ram / Boar)</option>
                   <option value="Steer">Steer (Castrated Bovine)</option>
                   <option value="Wether">Wether (Castrated Sheep/Goat)</option>
-                  <option value="Barrow">Barrow (Castrated Swine)</option>
+                  <option value="Barrow">Barrow (Castrated Pig)</option>
                 </select>
               </div>
 
@@ -481,6 +507,13 @@ export const AnimalFormModal: React.FC<AnimalFormModalProps> = ({
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-3">
+              {species === 'Sheep' && (
+                <label className="block text-stone-700 font-medium sm:col-span-2">
+                  Scrapie Tag Number (optional)
+                  <input type="text" value={scrapieTag} onChange={(e) => setScrapieTag(e.target.value)}
+                    className="mt-1 w-full px-3 py-2 bg-stone-50 border border-stone-200 rounded-md text-stone-900" />
+                </label>
+              )}
               <div>
                 <div className="flex items-center justify-between mb-1">
                   <label className="text-stone-700 font-medium">Location / Pasture</label>
@@ -502,7 +535,14 @@ export const AnimalFormModal: React.FC<AnimalFormModalProps> = ({
                 <label className="block text-stone-700 font-medium mb-1">Status</label>
                 <select
                   value={status}
-                  onChange={(e) => setStatus(e.target.value as AnimalStatus)}
+                  onChange={(e) => {
+                    const nextStatus = e.target.value as AnimalStatus;
+                    const saved = editAnimal && nextStatus === editAnimal.status ? currentStatusRecord(editAnimal) : undefined;
+                    setStatus(nextStatus);
+                    setStatusDate(saved?.date ?? (editAnimal && nextStatus === editAnimal.status ? '' : localDate()));
+                    setSaleAmount(saved?.saleAmount !== undefined ? String(saved.saleAmount) : '');
+                    setSoldTo(saved?.soldTo ?? '');
+                  }}
                   className="w-full px-3 py-2 bg-stone-50 border border-stone-200 rounded-md text-stone-900 focus:outline-none focus:ring-1 focus:ring-emerald-800 focus:bg-white"
                 >
                   <option value="Active">Active (In Herd)</option>
@@ -512,6 +552,25 @@ export const AnimalFormModal: React.FC<AnimalFormModalProps> = ({
                   <option value="Cull">Cull</option>
                   <option value="Deceased">Deceased</option>
                 </select>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 sm:col-span-2 gap-4">
+                <label className="block text-stone-700 font-medium">
+                  Status Date (optional)
+                  <input type="date" value={statusDate} onChange={(e) => setStatusDate(e.target.value)}
+                    className="mt-1 w-full px-3 py-2 bg-stone-50 border border-stone-200 rounded-md text-stone-900" />
+                </label>
+                {status === 'Sold' && <>
+                  <label className="block text-stone-700 font-medium">
+                    Sale Amount ($, optional)
+                    <input type="number" min="0" step="0.01" value={saleAmount} onChange={(e) => setSaleAmount(e.target.value)}
+                      className="mt-1 w-full px-3 py-2 bg-stone-50 border border-stone-200 rounded-md text-stone-900" />
+                  </label>
+                  <label className="block text-stone-700 font-medium">
+                    Sold To (optional)
+                    <input type="text" value={soldTo} onChange={(e) => setSoldTo(e.target.value)}
+                      className="mt-1 w-full px-3 py-2 bg-stone-50 border border-stone-200 rounded-md text-stone-900" />
+                  </label>
+                </>}
               </div>
             </div>
           </div>

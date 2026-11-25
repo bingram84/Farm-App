@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { useFarm } from '../context/FarmContext';
+import { useFarmSharing } from '../context/FarmSharingContext';
 import { MedicalRecord, MedicalRecordType } from '../types/farm';
 import { 
   HeartPulse, 
@@ -27,6 +28,7 @@ export const MedicalView: React.FC<MedicalViewProps> = ({
   onEditMedical,
   onSelectAnimalByTag
 }) => {
+  const { selectedFarm } = useFarmSharing();
   const { 
     medicalRecords, 
     animals,
@@ -408,7 +410,7 @@ export const MedicalView: React.FC<MedicalViewProps> = ({
                       <Edit3 className="w-3.5 h-3.5" />
                       <span>Edit Treatment</span>
                     </button>
-                    <button
+                    {!selectedFarm && <button
                       onClick={() => {
                         if (confirm(`Delete medical record for ${m.animalTag} (${m.title})?`)) {
                           deleteMedicalRecord(m.id);
@@ -418,7 +420,7 @@ export const MedicalView: React.FC<MedicalViewProps> = ({
                       title="Delete"
                     >
                       <Trash2 className="w-4 h-4" />
-                    </button>
+                    </button>}
                   </div>
                 </div>
               );
@@ -516,7 +518,7 @@ export const MedicalView: React.FC<MedicalViewProps> = ({
                           >
                             <Edit3 className="w-3.5 h-3.5" />
                           </button>
-                          <button
+                          {!selectedFarm && <button
                             onClick={() => {
                               if (confirm(`Delete medical record for ${m.animalTag} (${m.title})?`)) {
                                 deleteMedicalRecord(m.id);
@@ -526,7 +528,7 @@ export const MedicalView: React.FC<MedicalViewProps> = ({
                             className="p-1.5 text-stone-400 hover:text-red-600 hover:bg-stone-100 rounded"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
-                          </button>
+                          </button>}
                         </div>
                       </td>
 

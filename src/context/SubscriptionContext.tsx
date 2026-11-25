@@ -5,6 +5,7 @@ import { onAuthStateChanged, User } from 'firebase/auth';
 import { SubscriptionPlan, SubscriptionState, SubscriptionStatus } from '../types/subscription';
 import { auth } from '../utils/googleAuth';
 import { reportError } from '../utils/errorReporting';
+import { useFarmSharing } from './FarmSharingContext';
 import { canShowAndroidBanner } from '../utils/androidAdEligibility';
 import {
   GOOGLE_PLAY_LIFETIME_PRODUCT_ID,
@@ -502,10 +503,27 @@ export const SubscriptionProvider: React.FC<{ children: ReactNode }> = ({ childr
   );
 };
 
-export const useSubscription = () => {
+export const usePersonalSubscription = () => {
   const context = useContext(SubscriptionContext);
   if (!context) {
     throw new Error('useSubscription must be used within a SubscriptionProvider');
   }
   return context;
+};
+
+export const useSubscription = () => {
+  const personal = usePersonalSubscription();
+  const { selectedFarm } = useFarmSharing();
+  if (!selectedFarm) return personal;
+  return {
+    ...personal,
+    isPro: true,
+    isLifetimeAccess: selectedFarm.plan === 'lifetime',
+    androidAdsAllowed: selectedFarm.plan === 'lifetime',
+    hasQRCodeAccess: true,
+    maxAnimals: Infinity,
+    canAddAnimal: () => true,
+    subscriptionLoading: false,
+    subscriptionError: null,
+  };
 };

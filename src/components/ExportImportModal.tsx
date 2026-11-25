@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useFarm } from '../context/FarmContext';
+import { useFarmSharing } from '../context/FarmSharingContext';
 import { X, Download, Upload, FileText, CheckCircle2, AlertCircle, Trash2, Sparkles, Layers, FileSpreadsheet } from 'lucide-react';
 
 interface ExportImportModalProps {
@@ -15,6 +16,7 @@ export const ExportImportModal: React.FC<ExportImportModalProps> = ({
   onOpenClearData,
   onOpenHerdMigration
 }) => {
+  const { selectedFarm } = useFarmSharing();
   const { 
     exportDataJSON, 
     importDataJSON, 
@@ -273,7 +275,7 @@ export const ExportImportModal: React.FC<ExportImportModalProps> = ({
           </div>
 
           {/* Restore from JSON */}
-          <div className="pt-4 border-t border-stone-200">
+          {!selectedFarm && <div className="pt-4 border-t border-stone-200">
             <h3 className="text-xs font-semibold text-stone-900 uppercase tracking-wider mb-2">
               Restore from Backup
             </h3>
@@ -319,10 +321,10 @@ export const ExportImportModal: React.FC<ExportImportModalProps> = ({
                 </button>
               </div>
             </form>
-          </div>
+          </div>}
 
           {/* Fresh Start / Clear Database */}
-          <div className="pt-4 border-t border-stone-200">
+          {!selectedFarm && <div className="pt-4 border-t border-stone-200">
             <h3 className="text-xs font-semibold text-rose-700 uppercase tracking-wider mb-2 flex items-center gap-1.5">
               <Trash2 className="w-3.5 h-3.5 text-rose-600" />
               <span>Clear Data & Start Fresh</span>
@@ -346,7 +348,7 @@ export const ExportImportModal: React.FC<ExportImportModalProps> = ({
               )}
 
             </div>
-          </div>
+          </div>}
 
         </div>
 

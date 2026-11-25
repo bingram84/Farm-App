@@ -12,7 +12,8 @@ export async function writeAnimals(
   animals: Array<Partial<Animal> & { id: string }>,
   operation: 'create' | 'restore',
   merge = false,
-  actorName?: string
+  actorName?: string,
+  ownerId?: string
 ): Promise<void> {
   const token = await user.getIdToken();
   const controller = new AbortController();
@@ -22,7 +23,7 @@ export async function writeAnimals(
     response = await fetch(`${API_BASE_URL}/api/animals/${operation}`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ animals, merge, actorName }),
+      body: JSON.stringify({ animals, merge, actorName, ownerId }),
       signal: controller.signal,
     });
   } catch (error) {

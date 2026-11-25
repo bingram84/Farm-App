@@ -24,6 +24,7 @@ import {
   Layers
 } from 'lucide-react';
 import { Animal } from '../types/farm';
+import { speciesLabel } from '../utils/speciesLabel';
 
 interface DashboardViewProps {
   onSelectAnimal: (animal: Animal) => void;
@@ -259,7 +260,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <span aria-hidden="true">·</span>
             <span>{summary.speciesBreakdown.Sheep || 0} Sheep</span>
             <span aria-hidden="true">·</span>
-            <span>{summary.speciesBreakdown.Swine || 0} Swine</span>
+            <span>{summary.speciesBreakdown.Swine || 0} Pigs</span>
+            <span aria-hidden="true">·</span>
+            <span>{summary.speciesBreakdown.Equine || 0} Horses</span>
           </div>
         </div>
 
@@ -639,7 +642,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   <div key={brd.id} className="p-2.5 bg-stone-50 rounded border border-stone-100 text-xs">
                     <div className="flex items-center justify-between font-medium text-stone-900">
                       <span>Dam: {brd.damTag} ({brd.damName})</span>
-                      <span className="font-mono text-purple-900 font-semibold">{brd.species}</span>
+                      <span className="font-mono text-purple-900 font-semibold">{speciesLabel(brd.species)}</span>
                     </div>
                     <div className="text-stone-500 text-[11px] mt-1 flex items-center justify-between">
                       <span>Sire: {brd.sireTag}</span>

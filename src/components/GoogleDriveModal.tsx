@@ -5,6 +5,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { useFarm } from '../context/FarmContext';
+import { speciesLabel } from '../utils/speciesLabel';
 import { initAuth, googleSignIn } from '../utils/googleAuth';
 import {
   listDriveFiles,
@@ -125,7 +126,7 @@ export const GoogleDriveModal: React.FC<GoogleDriveModalProps> = ({ isOpen, onCl
         mimeType = 'text/csv';
         content = 'Category,Tag/Crop/Pasture,Details,Date/Status,Metric\n';
         animals.forEach((a) => {
-          content += `Livestock,${a.tagNumber},${a.breed} (${a.species}),${a.status},${a.currentWeightLbs || 0} lbs\n`;
+          content += `Livestock,${a.tagNumber},${a.breed} (${speciesLabel(a.species)}),${a.status},${a.currentWeightLbs || 0} lbs\n`;
         });
         harvestYields.forEach((h) => {
           content += `Crop Harvest,${h.cropName},${h.fieldName},${h.date},${h.totalYield} ${h.yieldUnit}\n`;

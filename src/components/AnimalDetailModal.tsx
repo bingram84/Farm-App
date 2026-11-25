@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useFarm } from '../context/FarmContext';
 import { Animal, MedicalRecord, AnimalStatus } from '../types/farm';
+import { speciesLabel } from '../utils/speciesLabel';
 import { 
   X, 
   Beef,
@@ -28,6 +29,7 @@ import {
 } from 'lucide-react';
 import { useSubscription } from '../context/SubscriptionContext';
 import { AnimalQRCodeModal } from './AnimalQRCodeModal';
+import { currentStatusRecord, localDate } from '../utils/animalStatus';
 
 interface AnimalDetailModalProps {
   animal: Animal | null;
@@ -75,10 +77,20 @@ export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [editName, setEditName] = useState(currentAnimal?.name || '');
   const [editRegNum, setEditRegNum] = useState(currentAnimal?.registrationNumber || '');
+  const [editScrapieTag, setEditScrapieTag] = useState(currentAnimal?.scrapieTag || '');
   const [editHorns, setEditHorns] = useState(currentAnimal?.hornsDescription || '');
   const [editAssoc, setEditAssoc] = useState(currentAnimal?.registeredAssociation || '');
   const [editPasture, setEditPasture] = useState(currentAnimal?.pasture || '');
   const [editStatus, setEditStatus] = useState<AnimalStatus>(currentAnimal?.status || 'Active');
+  const [editStatusDate, setEditStatusDate] = useState('');
+  const [editSaleAmount, setEditSaleAmount] = useState('');
+  const [editSoldTo, setEditSoldTo] = useState('');
+  const [historyEditIndex, setHistoryEditIndex] = useState<number | null>(null);
+  const [historyStatus, setHistoryStatus] = useState<AnimalStatus>('Active');
+  const [historyDate, setHistoryDate] = useState('');
+  const [historySaleAmount, setHistorySaleAmount] = useState('');
+  const [historySoldTo, setHistorySoldTo] = useState('');
+  const [statusError, setStatusError] = useState<string | null>(null);
   const [editColor, setEditColor] = useState(currentAnimal?.colorMarkings || '');
   const [editNotes, setEditNotes] = useState(currentAnimal?.notes || '');
 
@@ -87,10 +99,15 @@ export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
     if (currentAnimal) {
       setEditName(currentAnimal.name || '');
       setEditRegNum(currentAnimal.registrationNumber || '');
+      setEditScrapieTag(currentAnimal.scrapieTag || '');
       setEditHorns(currentAnimal.hornsDescription || '');
       setEditAssoc(currentAnimal.registeredAssociation || '');
       setEditPasture(currentAnimal.pasture || '');
       setEditStatus(currentAnimal.status || 'Active');
+      const currentStatus = currentStatusRecord(currentAnimal);
+      setEditStatusDate(currentStatus?.date ?? '');
+      setEditSaleAmount(currentStatus?.saleAmount !== undefined ? String(currentStatus.saleAmount) : '');
+      setEditSoldTo(currentStatus?.soldTo ?? '');
       setEditColor(currentAnimal.colorMarkings || '');
       setEditNotes(currentAnimal.notes || '');
     }
@@ -98,33 +115,76 @@ export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
     currentAnimal?.id,
     currentAnimal?.name,
     currentAnimal?.registrationNumber,
+    currentAnimal?.scrapieTag,
     currentAnimal?.hornsDescription,
     currentAnimal?.registeredAssociation,
     currentAnimal?.pasture,
     currentAnimal?.status,
+    currentAnimal?.statusHistory,
     currentAnimal?.colorMarkings,
-    currentAnimal?.notes
+    currentAnimal?.notes,
+    isInlineEditing
   ]);
+
+  useEffect(() => {
+    setHistoryEditIndex(null);
+    setStatusError(null);
+    setIsInlineEditing(false);
+  }, [currentAnimal?.id]);
 
   const handleSaveInline = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!currentAnimal) return;
+    const amount = editSaleAmount.trim() ? Number(editSaleAmount) : undefined;
+    if (editStatus === 'Sold' && amount !== undefined && (!Number.isFinite(amount) || amount < 0)) {
+      setStatusError('Enter a valid sale amount of zero or more.');
+      return;
+    }
     updateAnimal(currentAnimal.id, {
       name: editName.trim(),
       registrationNumber: editRegNum.trim() || undefined,
+      scrapieTag: editScrapieTag.trim(),
       hornsDescription: editHorns.trim() || undefined,
       registeredAssociation: editAssoc.trim() || undefined,
       pasture: editPasture.trim() || undefined,
       status: editStatus,
       colorMarkings: editColor.trim() || undefined,
       notes: editNotes.trim() || undefined
+    }, {
+      date: editStatusDate,
+      ...(editStatus === 'Sold' && amount !== undefined ? { saleAmount: amount } : {}),
+      ...(editStatus === 'Sold' && editSoldTo.trim() ? { soldTo: editSoldTo.trim() } : {}),
     });
+    setStatusError(null);
     setSaveSuccess(true);
     setIsInlineEditing(false);
     setTimeout(() => setSaveSuccess(false), 2500);
   };
 
   if (!animal || !currentAnimal) return null;
+
+  const saveHistoryEntry = (index: number) => {
+    const history = currentAnimal.statusHistory;
+    if (!history || !history[index]) return;
+    const amount = historySaleAmount.trim() ? Number(historySaleAmount) : undefined;
+    if (historyStatus === 'Sold' && amount !== undefined && (!Number.isFinite(amount) || amount < 0)) {
+      setStatusError('Enter a valid sale amount of zero or more.');
+      return;
+    }
+    const updatedHistory = history.map((entry, entryIndex) => entryIndex === index ? {
+      status: historyStatus,
+      date: historyDate,
+      ...(historyStatus === 'Sold' && amount !== undefined ? { saleAmount: amount } : {}),
+      ...(historyStatus === 'Sold' && historySoldTo.trim() ? { soldTo: historySoldTo.trim() } : {}),
+    } : entry);
+    const isCurrent = index === history.length - 1 && history[index].status === currentAnimal.status;
+    updateAnimal(currentAnimal.id, {
+      statusHistory: updatedHistory,
+      ...(isCurrent ? { status: historyStatus } : {}),
+    });
+    setStatusError(null);
+    setHistoryEditIndex(null);
+  };
 
   const progenyList = getProgenyForAnimal(animal.tagNumber);
   const medicalRecords = getMedicalRecordsForAnimal(animal.tagNumber);
@@ -162,7 +222,7 @@ export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
         <div className="p-4 sm:p-5 border-b border-stone-200 bg-stone-50/70 flex items-start justify-between gap-3">
           <div>
             <div className="flex items-center gap-2 text-xs text-stone-500 mb-1">
-              <span className="font-semibold text-emerald-900">{currentAnimal.species}</span>
+              <span className="font-semibold text-emerald-900">{speciesLabel(currentAnimal.species)}</span>
               <span aria-hidden="true">·</span>
               <span>{currentAnimal.breed}</span>
               <span aria-hidden="true">·</span>
@@ -298,8 +358,11 @@ export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
         </div>
 
         {/* Extended Identification & Physical Attributes Banner */}
-        {(currentAnimal.registrationNumber || currentAnimal.registeredAssociation || currentAnimal.hornsDescription || currentAnimal.colorMarkings) && (
+        {(currentAnimal.registrationNumber || currentAnimal.registeredAssociation || currentAnimal.hornsDescription || currentAnimal.colorMarkings || (currentAnimal.species === 'Sheep' && currentAnimal.scrapieTag)) && (
           <div className="px-5 py-2.5 bg-stone-50 border-b border-stone-200 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
+            {currentAnimal.species === 'Sheep' && currentAnimal.scrapieTag && (
+              <div><span className="text-stone-400 font-medium">Scrapie tag:</span> <span className="font-semibold">{currentAnimal.scrapieTag}</span></div>
+            )}
             {currentAnimal.registrationNumber && (
               <div className="flex items-center gap-1.5">
                 <span className="text-stone-400 font-medium">Registration #:</span>
@@ -472,7 +535,14 @@ export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
                       <label className="block text-stone-700 font-semibold mb-1">Status</label>
                       <select
                         value={editStatus}
-                        onChange={(e) => setEditStatus(e.target.value as AnimalStatus)}
+                        onChange={(e) => {
+                          const nextStatus = e.target.value as AnimalStatus;
+                          const saved = nextStatus === currentAnimal.status ? currentStatusRecord(currentAnimal) : undefined;
+                          setEditStatus(nextStatus);
+                          setEditStatusDate(saved?.date ?? (nextStatus === currentAnimal.status ? '' : localDate()));
+                          setEditSaleAmount(saved?.saleAmount !== undefined ? String(saved.saleAmount) : '');
+                          setEditSoldTo(saved?.soldTo ?? '');
+                        }}
                         className="w-full px-3 py-2 bg-white border border-stone-300 rounded-lg text-xs text-stone-900 focus:outline-none focus:ring-2 focus:ring-purple-800 font-medium"
                       >
                         <option value="Active">Active</option>
@@ -483,6 +553,32 @@ export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
                         <option value="Deceased">Deceased</option>
                       </select>
                     </div>
+
+                    <label className="block text-stone-700 font-semibold">
+                      Status Date (optional)
+                      <input type="date" value={editStatusDate} onChange={(e) => setEditStatusDate(e.target.value)}
+                        className="mt-1 w-full px-3 py-2 bg-white border border-stone-300 rounded-lg text-stone-900" />
+                    </label>
+                    {currentAnimal.species === 'Sheep' && (
+                      <label className="block text-stone-700 font-semibold">
+                        Scrapie Tag Number (optional)
+                        <input type="text" value={editScrapieTag} onChange={(e) => setEditScrapieTag(e.target.value)}
+                          className="mt-1 w-full px-3 py-2 bg-white border border-stone-300 rounded-lg text-stone-900" />
+                      </label>
+                    )}
+                    {editStatus === 'Sold' && <>
+                      <label className="block text-stone-700 font-semibold">
+                        Sale Amount ($, optional)
+                        <input type="number" min="0" step="0.01" value={editSaleAmount} onChange={(e) => setEditSaleAmount(e.target.value)}
+                          className="mt-1 w-full px-3 py-2 bg-white border border-stone-300 rounded-lg text-stone-900" />
+                      </label>
+                      <label className="block text-stone-700 font-semibold">
+                        Sold To (optional)
+                        <input type="text" value={editSoldTo} onChange={(e) => setEditSoldTo(e.target.value)}
+                          className="mt-1 w-full px-3 py-2 bg-white border border-stone-300 rounded-lg text-stone-900" />
+                      </label>
+                    </>}
+                    {statusError && <p role="alert" className="text-rose-700">{statusError}</p>}
 
                     <div>
                       <label className="block text-stone-700 font-semibold mb-1">
@@ -703,6 +799,67 @@ export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
                   </div>
                 </div>
               )}
+              <section className="p-4 bg-white border border-stone-200 rounded-xl space-y-3">
+                <h4 className="text-xs font-bold text-stone-900">Status History</h4>
+                {!currentStatusRecord(currentAnimal) && (
+                  <p className="text-xs text-stone-500">Current status: {currentAnimal.status}. No status date has been recorded.</p>
+                )}
+                {currentAnimal.statusHistory?.map((entry, index) => (
+                  <div key={index} className="p-3 bg-stone-50 rounded-lg text-xs space-y-2">
+                    {historyEditIndex === index ? (
+                      <form onSubmit={(event) => { event.preventDefault(); saveHistoryEntry(index); }} className="space-y-2">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <label>Status
+                            <select value={historyStatus} onChange={(event) => setHistoryStatus(event.target.value as AnimalStatus)}
+                              className="mt-1 w-full px-2 py-2 bg-white border border-stone-300 rounded">
+                              {(['Active', 'Nursing', 'Quarantined', 'Sold', 'Cull', 'Deceased'] as AnimalStatus[]).map((value) =>
+                                <option key={value} value={value}>{value}</option>)}
+                            </select>
+                          </label>
+                          <label>Status Date
+                            <input type="date" value={historyDate} onChange={(event) => setHistoryDate(event.target.value)}
+                              className="mt-1 w-full px-2 py-2 bg-white border border-stone-300 rounded" />
+                          </label>
+                          {historyStatus === 'Sold' && <>
+                            <label>Sale Amount ($)
+                              <input type="number" min="0" step="0.01" value={historySaleAmount} onChange={(event) => setHistorySaleAmount(event.target.value)}
+                                className="mt-1 w-full px-2 py-2 bg-white border border-stone-300 rounded" />
+                            </label>
+                            <label>Sold To
+                              <input type="text" value={historySoldTo} onChange={(event) => setHistorySoldTo(event.target.value)}
+                                className="mt-1 w-full px-2 py-2 bg-white border border-stone-300 rounded" />
+                            </label>
+                          </>}
+                        </div>
+                        {statusError && <p role="alert" className="text-rose-700">{statusError}</p>}
+                        <div className="flex gap-2">
+                          <button type="submit" className="px-3 py-1.5 bg-emerald-800 text-white rounded">Save</button>
+                          <button type="button" onClick={() => { setHistoryEditIndex(null); setStatusError(null); }}
+                            className="px-3 py-1.5 bg-stone-200 rounded">Cancel</button>
+                        </div>
+                      </form>
+                    ) : (
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <strong>{entry.status}</strong> · {entry.date || 'Date not recorded'}
+                          {entry.status === 'Sold' && entry.saleAmount !== undefined && (
+                            <span> · {new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(entry.saleAmount)}</span>
+                          )}
+                          {entry.status === 'Sold' && entry.soldTo && <span> · Sold to {entry.soldTo}</span>}
+                        </div>
+                        <button type="button" onClick={() => {
+                          setHistoryEditIndex(index);
+                          setHistoryStatus(entry.status);
+                          setHistoryDate(entry.date);
+                          setHistorySaleAmount(entry.saleAmount !== undefined ? String(entry.saleAmount) : '');
+                          setHistorySoldTo(entry.soldTo ?? '');
+                          setStatusError(null);
+                        }} className="text-purple-800 font-semibold">Edit</button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </section>
             </div>
           )}
 

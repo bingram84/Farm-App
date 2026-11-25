@@ -9,6 +9,28 @@ service cloud.firestore {
       return isSignedIn() && data.ownerId == request.auth.uid;
     }
 
+    function isFarmHelper(data) {
+      let ownerId = data.ownerId;
+      let feature = /databases/$(database)/documents/features/farmSharing;
+      let member = /databases/$(database)/documents/farmMembers/$(ownerId)/members/$(request.auth.uid);
+      let subscription = /databases/$(database)/documents/subscriptions/$(ownerId);
+      return isSignedIn() &&
+        exists(feature) && get(feature).data.enabled == true &&
+        exists(member) && exists(subscription) &&
+        (
+          (get(subscription).data.keys().hasAll(['lifetimeAccess', 'googlePlayLifetimePurchaseTokenHash']) &&
+           get(subscription).data.lifetimeAccess == true &&
+           get(subscription).data.googlePlayLifetimePurchaseTokenHash is string) ||
+          (get(subscription).data.keys().hasAll(['plan', 'status', 'billingVerified', 'currentPeriodEnd']) &&
+           get(subscription).data.plan in ['pro_unlimited', 'pro_unlimited_yearly'] &&
+           get(subscription).data.status in ['active', 'past_due', 'canceled'] &&
+           get(subscription).data.billingVerified == true &&
+           get(member).data.periodEnd == get(subscription).data.currentPeriodEnd &&
+           get(member).data.periodEndMillis is int &&
+           request.time.toMillis() < get(member).data.periodEndMillis)
+        );
+    }
+
     function isFarmDataCollection(collection) {
       return collection in [
         'animals',
@@ -28,10 +50,14 @@ service cloud.firestore {
     }
 
     match /{collection}/{documentId} {
-      allow read: if isFarmDataCollection(collection) && owns(resource.data);
-      allow create: if collection != 'animals' && isFarmDataCollection(collection) && owns(request.resource.data);
+      allow read: if isFarmDataCollection(collection) && (owns(resource.data) || isFarmHelper(resource.data));
+      allow create: if collection != 'animals' && isFarmDataCollection(collection) &&
+        (owns(request.resource.data) ||
+          (isFarmHelper(request.resource.data) &&
+            (collection != 'activityLog' || request.resource.data.actorId == request.auth.uid)));
       allow update: if isFarmDataCollection(collection) &&
-        owns(resource.data) && owns(request.resource.data);
+        resource.data.ownerId == request.resource.data.ownerId &&
+        (owns(resource.data) || isFarmHelper(resource.data));
       allow delete: if isFarmDataCollection(collection) && owns(resource.data);
     }
 

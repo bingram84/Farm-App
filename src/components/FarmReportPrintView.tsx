@@ -1,6 +1,7 @@
 import React from 'react';
 import { useFarm } from '../context/FarmContext';
 import { Animal, HarvestYield, AnimalHarvest, MedicalRecord, GrazingRotation } from '../types/farm';
+import { speciesLabel } from '../utils/speciesLabel';
 import { Printer, ArrowLeft, ShieldCheck, FileText, CheckCircle2 } from 'lucide-react';
 
 export type FarmReportType = 'executive' | 'livestock' | 'medical' | 'harvest' | 'grazing';
@@ -143,7 +144,7 @@ export const FarmReportPrintView: React.FC<FarmReportPrintViewProps> = ({
                     <tr key={animal.id} className="hover:bg-stone-50">
                       <td className="p-2.5 font-mono font-bold text-stone-900">{animal.tagNumber}</td>
                       <td className="p-2.5 text-stone-700">{animal.name || '—'}</td>
-                      <td className="p-2.5 text-stone-700">{animal.breed} {animal.species}</td>
+                      <td className="p-2.5 text-stone-700">{animal.breed} {speciesLabel(animal.species)}</td>
                       <td className="p-2.5 text-stone-600">{animal.sex}</td>
                       <td className="p-2.5">
                         <span className={`font-semibold ${animal.status === 'Quarantined' ? 'text-rose-700' : 'text-emerald-800'}`}>
@@ -183,7 +184,7 @@ export const FarmReportPrintView: React.FC<FarmReportPrintViewProps> = ({
                   <tr key={animal.id} className="hover:bg-stone-50">
                     <td className="p-2 font-mono font-bold text-stone-950">{animal.tagNumber}</td>
                     <td className="p-2 font-mono text-stone-600">{animal.registrationNumber || '—'}</td>
-                    <td className="p-2 text-stone-800">{animal.breed} {animal.species}</td>
+                    <td className="p-2 text-stone-800">{animal.breed} {speciesLabel(animal.species)}</td>
                     <td className="p-2 text-stone-600">{animal.sex}</td>
                     <td className="p-2 font-mono text-stone-700">{animal.sireTag || '—'}</td>
                     <td className="p-2 font-mono text-stone-700">{animal.damTag || '—'}</td>

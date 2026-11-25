@@ -38,7 +38,7 @@ Google Play Billing is integrated but remains disabled by default until the Play
 
 Use the USD prices as the US base prices and let Google Play convert them for other countries. Do not add a separate Play free-trial offer; the free tier replaces the account-based trial when enabled. In Play Console, grant the Cloud Functions runtime service account access to the app and the Play Developer API. Enable `GOOGLE_PLAY_BILLING_ENABLED` only after the matching app release and catalog are available; purchase verification uses the runtime service account and Google Play Developer API. Test purchases through a Play internal testing track before production.
 
-`FREE_TIER_ENABLED` defaults to `false` in Functions to preserve existing trial behavior during rollout. When enabled, new accounts and existing trials become free; verified subscriptions and lifetime access are preserved. Free accounts can add up to 20 animals and have no QR access. Existing records are not deleted, including accounts already over the limit. Ordinary animal additions require sign-in and an online server check for free users; Basic and Basic + QR have a server limit of 100.
+`FREE_TIER_ENABLED` defaults to `false` in Functions and is enabled in production. When enabled, new accounts and existing trials become free; verified subscriptions and lifetime access are preserved. Free accounts can add up to 20 animals and have no QR access. Existing records are not deleted, including accounts already over the limit. Ordinary animal additions require sign-in and an online server check for free users; Basic and Basic + QR have a server limit of 100.
 
 Coordinate rollout before enabling the free tier: deploy the compatible API with `FREE_TIER_ENABLED=false`, release the updated web and Android clients, and have users update and sync their offline queues. Then deploy the new Firestore rules, which require new animal documents to be created through the API. Older clients will be unable to sync new animal records after the rules change until updated; their queued records are retried by the updated app under the same account. Export a backup before updating or reinstalling, and verify offline recovery on real devices before rollout. Finally, set the Functions parameter `FREE_TIER_ENABLED=true` and redeploy Functions. Do not deploy or enable these changes without the rollout decision.
 
@@ -90,11 +90,21 @@ The farm name and icon are account settings and sync to signed-in devices. Uploa
 
 The installed Android app uses web assets bundled into its APK; deploying the website does not update an installed APK. After web or sync changes, run `npm run cap:build`, then build and distribute a new Android APK.
 
+Firebase Hosting deploys build both the original root app and the `/farm/`-scoped app used by `https://qklabs.us/farm/`. The QK Labs Cloudflare Worker proxies that path and `/api/*` to Firebase. A new domain has separate browser storage, so pending offline changes must be synced on the old address before switching.
+
 Android release signing credentials are kept locally in `android/keystore.properties`, and the upload keystore belongs at `android/app/upload-keystore.jks`. Neither file is tracked by Git. To make a signed release, restore the upload keystore and create `android/keystore.properties` with `storeFile=app/upload-keystore.jks`, `storePassword`, `keyAlias`, and `keyPassword` values. Without these local files, release signing is not configured.
 
 Android release builds use R8 code shrinking and obfuscation; debug builds do not. Test the optimized release before publishing, and retain its matching `android/app/build/outputs/mapping/release/mapping.txt` for decoding crash reports. Google Play receives the mapping with the Android App Bundle.
 
 Farm activity attribution is optional and device-specific. A signed-in user can set a farm profile name from the Google account menu; that name is attached to new activity entries so team members sharing the account can see who added or changed a record. Publish the activity-log index with `npx firebase-tools deploy --only firestore:indexes` before using the activity list.
+
+## Shared farms
+
+Shared farms are enabled in production, but invitation and sync workflows have not yet been tested end-to-end on real Android devices. Owners with verified lifetime access or an active Pro Unlimited subscription can invite up to 10 helpers or pending invitations. Invitations expire after seven days, are bound to a verified Google email, and must be shared manually. Helpers can view, add and edit farm records, but only the owner can delete records, replace a backup, manage membership or billing.
+
+There are two independent gates: Functions parameter `FARM_SHARING_ENABLED` defaults to `false`, and Firestore document `features/farmSharing` must have `enabled: true` for shared data access. Both are currently enabled in production. To suspend sharing, disable the Firestore document as well as the Functions parameter and redeploy the API; disabling only the API does not revoke direct Firestore access.
+
+Helpers may retain downloaded shared data and queued edits offline. Membership removal and subscription expiry take effect online; queued edits cannot sync after access is revoked. New links open the branded web app, not an Android deep link; older clients may still produce the previous Firebase Hosting links. Test invitation acceptance, account and farm switching, offline recovery, renewal, revocation, and ad behavior on real devices. Farm name and icon updates use owner-prefixed settings documents; older clients that write the previous shared `general` or `icon` documents will not see newer settings reliably and should be updated.
 
 ## Google Assistant App Actions
 

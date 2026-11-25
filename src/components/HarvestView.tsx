@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { useFarm } from '../context/FarmContext';
+import { useFarmSharing } from '../context/FarmSharingContext';
 import { HarvestYield, AnimalHarvest } from '../types/farm';
 import { 
   Wheat, 
@@ -33,6 +34,7 @@ export const HarvestView: React.FC<HarvestViewProps> = ({
   onEditAnimalHarvest,
   onSelectAnimalByTag
 }) => {
+  const { selectedFarm } = useFarmSharing();
   const { 
     harvestYields, 
     deleteHarvestYield, 
@@ -449,7 +451,7 @@ export const HarvestView: React.FC<HarvestViewProps> = ({
                         <Edit3 className="w-3.5 h-3.5" />
                         <span>Edit Fleece</span>
                       </button>
-                      <button
+                      {!selectedFarm && <button
                         onClick={() => {
                           if (confirm(`Delete wool harvest for ${ah.animalTag} (${ah.weightLbs} lbs)?`)) {
                             deleteAnimalHarvest(ah.id);
@@ -459,7 +461,7 @@ export const HarvestView: React.FC<HarvestViewProps> = ({
                         title="Delete"
                       >
                         <Trash2 className="w-4 h-4" />
-                      </button>
+                      </button>}
                     </div>
                   </div>
                 ))}
@@ -559,7 +561,7 @@ export const HarvestView: React.FC<HarvestViewProps> = ({
                             >
                               <Edit3 className="w-3.5 h-3.5" />
                             </button>
-                            <button
+                            {!selectedFarm && <button
                               onClick={() => {
                                 if (confirm(`Delete wool harvest for ${ah.animalTag} (${ah.weightLbs} lbs)?`)) {
                                   deleteAnimalHarvest(ah.id);
@@ -569,7 +571,7 @@ export const HarvestView: React.FC<HarvestViewProps> = ({
                               className="p-1.5 text-stone-400 hover:text-red-600 hover:bg-stone-100 rounded"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
-                            </button>
+                            </button>}
                           </div>
                         </td>
 
@@ -785,7 +787,7 @@ export const HarvestView: React.FC<HarvestViewProps> = ({
                         <Edit3 className="w-3.5 h-3.5" />
                         <span>Edit Harvest</span>
                       </button>
-                      <button
+                      {!selectedFarm && <button
                         onClick={() => {
                           if (confirm(`Delete harvest record for ${h.cropName} on ${h.date}?`)) {
                             deleteHarvestYield(h.id);
@@ -795,7 +797,7 @@ export const HarvestView: React.FC<HarvestViewProps> = ({
                         title="Delete"
                       >
                         <Trash2 className="w-4 h-4" />
-                      </button>
+                      </button>}
                     </div>
                   </div>
                 ))}
@@ -880,7 +882,7 @@ export const HarvestView: React.FC<HarvestViewProps> = ({
                             >
                               <Edit3 className="w-3.5 h-3.5" />
                             </button>
-                            <button
+                            {!selectedFarm && <button
                               onClick={() => {
                                 if (confirm(`Delete harvest record for ${h.cropName} on ${h.date}?`)) {
                                   deleteHarvestYield(h.id);
@@ -890,7 +892,7 @@ export const HarvestView: React.FC<HarvestViewProps> = ({
                               className="p-1.5 text-stone-400 hover:text-red-600 hover:bg-stone-100 rounded"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
-                            </button>
+                            </button>}
                           </div>
                         </td>
 

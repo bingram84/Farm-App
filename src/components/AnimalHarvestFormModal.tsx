@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useFarm } from '../context/FarmContext';
 import { Animal, AnimalHarvest, AnimalHarvestType } from '../types/farm';
+import { speciesLabel } from '../utils/speciesLabel';
 import { X, Scissors, Sparkles, Scale, Palette, Award, Mic } from 'lucide-react';
 import { VoiceDictationButton } from './VoiceDictationButton';
 
@@ -298,7 +299,7 @@ export const AnimalHarvestFormModal: React.FC<AnimalHarvestFormModalProps> = ({
               >
                 {animals.map(a => (
                   <option key={a.id} value={a.tagNumber}>
-                    {a.tagNumber} — {a.name} ({a.breed}, {a.species}, {a.sex})
+                    {a.tagNumber} — {a.name} ({a.breed}, {speciesLabel(a.species)}, {a.sex})
                   </option>
                 ))}
               </select>

@@ -144,7 +144,7 @@ function applyFaviconUrl(dataUrl: string) {
 function updateDynamicManifest(displayName: string, iconUrl: string) {
   try {
     const dynamicManifest = {
-      id: '/',
+      id: import.meta.env.BASE_URL,
       name: `${displayName} Management`,
       short_name: displayName.substring(0, 12),
       description: `${displayName} — Livestock pedigree, rotational grazing, harvest yields, and veterinary records.`,
@@ -153,15 +153,15 @@ function updateDynamicManifest(displayName: string, iconUrl: string) {
       display: 'standalone',
       display_override: ['window-controls-overlay', 'standalone', 'minimal-ui'],
       orientation: 'any',
-      start_url: '/',
-      scope: '/',
+      start_url: import.meta.env.BASE_URL,
+      scope: import.meta.env.BASE_URL,
       categories: ['business', 'productivity', 'utilities'],
       shortcuts: [
         {
           name: `${displayName} Briefing`,
           short_name: 'Briefing',
           description: `Open ${displayName} Daily Briefing`,
-          url: '/?tab=dashboard'
+          url: `${import.meta.env.BASE_URL}?tab=dashboard`
         }
       ],
       icons: [

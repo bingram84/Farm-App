@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { Animal } from '../types/farm';
+import { speciesLabel } from '../utils/speciesLabel';
 import { X, Printer, QrCode, CheckCircle2, Sparkles, Filter } from 'lucide-react';
 import { useFarm } from '../context/FarmContext';
+import { getAppWebUrl } from '../utils/appWebUrl';
 
 interface BatchPrintQRTagsModalProps {
   animals: Animal[];
@@ -25,11 +27,11 @@ export const BatchPrintQRTagsModal: React.FC<BatchPrintQRTagsModalProps> = ({ an
       setIsGenerating(true);
       const generateAll = async () => {
         const map: Record<string, string> = {};
-        const origin = typeof window !== 'undefined' ? window.location.origin : 'https://qklabs.us';
+        const appUrl = getAppWebUrl();
         
         for (const a of animals) {
           try {
-            const url = `${origin}/?animalTag=${encodeURIComponent(a.tagNumber)}`;
+            const url = `${appUrl}?animalTag=${encodeURIComponent(a.tagNumber)}`;
             const dataUrl = await QRCode.toDataURL(url, {
               width: 200,
               margin: 1,
@@ -59,7 +61,7 @@ export const BatchPrintQRTagsModal: React.FC<BatchPrintQRTagsModalProps> = ({ an
         <div class="farm-header">${farmName || 'QK Farm'} Tag</div>
         <div class="tag-number">#${a.tagNumber}</div>
         <div class="animal-name">${a.name || a.breed}</div>
-        <div class="details">${a.species} · ${a.sex} ${a.pasture ? `· ${a.pasture}` : ''}</div>
+        <div class="details">${speciesLabel(a.species)} · ${a.sex} ${a.pasture ? `· ${a.pasture}` : ''}</div>
         <img src="${qrMap[a.id] || ''}" class="qr-img" />
         <div class="scan-tip">Scan Camera to Open</div>
       </div>
@@ -144,7 +146,7 @@ export const BatchPrintQRTagsModal: React.FC<BatchPrintQRTagsModalProps> = ({ an
                     : 'bg-purple-950/50 text-purple-200 hover:bg-purple-800/60'
                 }`}
               >
-                {sp}
+                {speciesLabel(sp)}
               </button>
             ))}
           </div>
@@ -180,7 +182,7 @@ export const BatchPrintQRTagsModal: React.FC<BatchPrintQRTagsModalProps> = ({ an
                   )}
 
                   <div className="text-[9px] text-stone-500 truncate">
-                    {a.species} · {a.sex}
+                    {speciesLabel(a.species)} · {a.sex}
                   </div>
                 </div>
               ))}

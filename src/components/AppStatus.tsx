@@ -42,16 +42,17 @@ export const AppStatus: React.FC<AppStatusProps> = ({ children, timeoutMs = 3500
   const handleClearLocalCache = () => {
     setClearing(true);
     try {
-      // Clear localStorage and sessionStorage
-      localStorage.clear();
-      sessionStorage.clear();
+      for (const storage of [localStorage, sessionStorage]) {
+        const keys = Array.from({ length: storage.length }, (_, index) => storage.key(index));
+        keys.filter((key): key is string => key !== null && (key.startsWith('agricore_') || key.startsWith('qk_')))
+          .forEach((key) => storage.removeItem(key));
+      }
 
       // Unregister any active service workers
       if ('serviceWorker' in navigator) {
         navigator.serviceWorker.getRegistrations().then((registrations) => {
-          for (const reg of registrations) {
-            reg.unregister();
-          }
+          const scope = new URL(import.meta.env.BASE_URL, window.location.origin).href;
+          registrations.filter((reg) => reg.scope === scope).forEach((reg) => void reg.unregister());
         });
       }
     } catch (e) {
@@ -59,7 +60,7 @@ export const AppStatus: React.FC<AppStatusProps> = ({ children, timeoutMs = 3500
     }
 
     setTimeout(() => {
-      window.location.href = window.location.origin;
+      window.location.href = new URL(import.meta.env.BASE_URL, window.location.origin).href;
     }, 400);
   };
 

@@ -6,7 +6,7 @@ import {
   assertSucceeds,
   initializeTestEnvironment,
 } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDoc, getDocs, query, setDoc, where } from 'firebase/firestore';
 import { getBytes, ref, uploadString } from 'firebase/storage';
 
 const projectId = 'demo-qk-farm-security';
@@ -65,6 +65,58 @@ test('subscription documents remain server-managed and unavailable to clients', 
     status: 'active',
     billingVerified: true,
   }));
+});
+
+test('eligible helpers can read and edit but cannot delete or access another farm', async () => {
+  const helper = testEnv.authenticatedContext('helper').firestore();
+  const outsider = testEnv.authenticatedContext('outsider').firestore();
+  const owner = testEnv.authenticatedContext('owner').firestore();
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(doc(db, 'features', 'farmSharing'), { enabled: true });
+    await setDoc(doc(db, 'subscriptions', 'owner'), {
+      plan: 'pro_unlimited', status: 'active', billingVerified: true,
+      currentPeriodEnd: '2099-01-01T00:00:00Z',
+    });
+    await setDoc(doc(db, 'farmMembers', 'owner', 'members', 'helper'), {
+      periodEnd: '2099-01-01T00:00:00Z', periodEndMillis: Date.parse('2099-01-01T00:00:00Z'),
+    });
+    await setDoc(doc(db, 'animals', 'owned'), { ownerId: 'owner', tagNumber: 'A' });
+    await setDoc(doc(db, 'animals', 'other'), { ownerId: 'other', tagNumber: 'B' });
+  });
+  await assertSucceeds(getDoc(doc(helper, 'animals', 'owned')));
+  await assertSucceeds(getDocs(query(collection(helper, 'animals'), where('ownerId', '==', 'owner'))));
+  await assertFails(getDoc(doc(outsider, 'animals', 'owned')));
+  await assertFails(getDoc(doc(helper, 'animals', 'other')));
+  await assertSucceeds(setDoc(doc(helper, 'animals', 'owned'), { ownerId: 'owner', tagNumber: 'edited' }));
+  await assertFails(deleteDoc(doc(helper, 'animals', 'owned')));
+  await assertSucceeds(setDoc(doc(helper, 'fieldNotes', 'new'), { ownerId: 'owner', text: 'note' }));
+  await assertFails(setDoc(doc(helper, 'fieldNotes', 'new'), { ownerId: 'helper', text: 'transferred' }));
+  await assertFails(setDoc(doc(helper, 'features', 'farmSharing'), { enabled: true }));
+  await assertSucceeds(deleteDoc(doc(owner, 'animals', 'owned')));
+
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(doc(db, 'subscriptions', 'owner'), {
+      plan: 'pro_unlimited', status: 'active', billingVerified: true,
+      currentPeriodEnd: '2000-01-01T00:00:00Z',
+    });
+    await setDoc(doc(db, 'farmMembers', 'owner', 'members', 'helper'), {
+      periodEnd: '2000-01-01T00:00:00Z', periodEndMillis: Date.parse('2000-01-01T00:00:00Z'),
+    });
+  });
+  await assertFails(getDoc(doc(helper, 'fieldNotes', 'new')));
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(doc(db, 'subscriptions', 'owner'), {
+      lifetimeAccess: true, googlePlayLifetimePurchaseTokenHash: 'verified',
+    });
+  });
+  await assertSucceeds(getDoc(doc(helper, 'fieldNotes', 'new')));
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await deleteDoc(doc(context.firestore(), 'farmMembers', 'owner', 'members', 'helper'));
+  });
+  await assertFails(getDoc(doc(helper, 'fieldNotes', 'new')));
 });
 
 test('Firebase Storage paths are restricted to the matching user', async () => {

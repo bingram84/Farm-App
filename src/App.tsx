@@ -29,6 +29,8 @@ import { GoogleDocsReportModal } from './components/GoogleDocsReportModal';
 import { GoogleDriveModal } from './components/GoogleDriveModal';
 import { GoogleCalendarModal } from './components/GoogleCalendarModal';
 import { SubscriptionProvider, useSubscription } from './context/SubscriptionContext';
+import { FarmSharingProvider, useFarmSharing } from './context/FarmSharingContext';
+import { FarmInvitationPrompt } from './components/FarmSharingModal';
 import { useAndroidInterstitial } from './hooks/useAndroidInterstitial';
 import { SubscriptionModal } from './components/SubscriptionModal';
 import { ClearDataModal } from './components/ClearDataModal';
@@ -46,6 +48,7 @@ declare global {
 
 function FarmApp() {
   const { farmName, animals, markNoteMigrated } = useFarm();
+  const { selectedFarm } = useFarmSharing();
   const { androidAdsAllowed, isSignedIn, isPro, isLifetimeAccess } = useSubscription();
   const [adConsent, setAdConsent] = useState(false);
 
@@ -315,13 +318,14 @@ function FarmApp() {
         onOpenNewMedical={() => handleOpenNewMedical()}
         onOpenNewGrazing={() => handleOpenNewGrazing()}
         onOpenBackup={() => setIsExportImportOpen(true)}
-        onOpenClearData={() => setIsClearDataOpen(true)}
+        onOpenClearData={selectedFarm ? undefined : () => setIsClearDataOpen(true)}
         onOpenHerdMigration={() => setIsHerdMigrationOpen(true)}
         onOpenPCDownload={() => setIsPCDownloadOpen(true)}
         onOpenGoogleDocsReport={() => setIsGoogleDocsReportOpen(true)}
         onOpenGoogleDrive={() => setIsGoogleDriveOpen(true)}
         onOpenGoogleCalendar={() => setIsGoogleCalendarOpen(true)}
       />
+      <FarmInvitationPrompt />
 
       {/* Prominent Leaderboard Banner Ad Spot (728x90 desktop / 320x50 mobile responsive) */}
       <BannerAdSpot placement="top-leaderboard" onAdConsentChange={setAdConsent} />
@@ -340,7 +344,7 @@ function FarmApp() {
             onOpenNewGrazing={handleOpenNewGrazing}
             onRegisterProgeny={handleRegisterProgeny}
             onAddMedicalForAnimal={(animal) => handleOpenNewMedical(animal)}
-            onOpenClearData={() => setIsClearDataOpen(true)}
+            onOpenClearData={selectedFarm ? undefined : () => setIsClearDataOpen(true)}
             onOpenHerdMigration={() => setIsHerdMigrationOpen(true)}
           />
         )}
@@ -668,7 +672,7 @@ function FarmApp() {
       <ExportImportModal
         isOpen={isExportImportOpen}
         onClose={() => setIsExportImportOpen(false)}
-        onOpenClearData={() => setIsClearDataOpen(true)}
+        onOpenClearData={selectedFarm ? undefined : () => setIsClearDataOpen(true)}
         onOpenHerdMigration={() => setIsHerdMigrationOpen(true)}
       />
 
@@ -739,12 +743,21 @@ function FarmApp() {
   );
 }
 
+function ActiveFarmApp() {
+  const { userId, selectedFarm } = useFarmSharing();
+  return (
+    <FarmProvider key={`${userId ?? 'guest'}:${selectedFarm?.ownerId ?? 'own'}`}>
+      <FarmApp />
+    </FarmProvider>
+  );
+}
+
 export default function App() {
   return (
-    <SubscriptionProvider>
-      <FarmProvider>
-        <FarmApp />
-      </FarmProvider>
-    </SubscriptionProvider>
+    <FarmSharingProvider>
+      <SubscriptionProvider>
+        <ActiveFarmApp />
+      </SubscriptionProvider>
+    </FarmSharingProvider>
   );
 }

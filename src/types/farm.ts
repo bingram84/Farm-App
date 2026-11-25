@@ -25,6 +25,13 @@ export type Sex = 'Female' | 'Male' | 'Wether' | 'Steer' | 'Barrow';
 
 export type AnimalStatus = 'Active' | 'Sold' | 'Quarantined' | 'Cull' | 'Deceased' | 'Nursing';
 
+export interface AnimalStatusRecord {
+  status: AnimalStatus;
+  date: string;
+  saleAmount?: number;
+  soldTo?: string;
+}
+
 export type MedicalRecordType = 
   | 'Vaccination' 
   | 'Medication' 
@@ -71,12 +78,14 @@ export interface Animal {
   id: string;
   tagNumber: string; // Ear tag, e.g., "ANG-401", "TX-892"
   rfid?: string;
+  scrapieTag?: string;
   name: string; // e.g., "Black Pearl", "Thunder", "Daisy"
   breed: string; // e.g., "Black Angus", "Hereford", "Dorper", "Berkshire"
   species: Species;
   sex: Sex;
   dateOfBirth: string; // YYYY-MM-DD
   status: AnimalStatus;
+  statusHistory?: AnimalStatusRecord[];
   pasture: string; // e.g., "North Ridge Pasture", "Barn Pen 3"
   currentWeightLbs?: number;
   birthWeightLbs?: number;

@@ -1,6 +1,8 @@
 import React, { useState, useMemo } from 'react';
 import { useFarm } from '../context/FarmContext';
+import { useFarmSharing } from '../context/FarmSharingContext';
 import { GrazingRotation, Pasture, LivestockGroup, Species } from '../types/farm';
+import { speciesLabel } from '../utils/speciesLabel';
 import { 
   Calendar as CalendarIcon, 
   Compass, 
@@ -36,6 +38,7 @@ export const GrazingView: React.FC<GrazingViewProps> = ({
   onScheduleRotation,
   onSelectAnimalByTag
 }) => {
+  const { selectedFarm } = useFarmSharing();
   const { 
     pastures, 
     livestockGroups, 
@@ -632,6 +635,7 @@ export const GrazingView: React.FC<GrazingViewProps> = ({
               <option value="Cattle">Cattle Herds</option>
               <option value="Sheep">Sheep Flocks</option>
               <option value="Goat">Goat Herds</option>
+              <option value="Equine">Horses</option>
             </select>
 
             {/* View Mode Toggle */}
@@ -799,7 +803,7 @@ export const GrazingView: React.FC<GrazingViewProps> = ({
                             >
                               <div className="flex items-center gap-2">
                                 <span className="font-bold text-xs">{rot.groupName}</span>
-                                <span className="text-[11px] opacity-80">({rot.headCount} {rot.species})</span>
+                                <span className="text-[11px] opacity-80">({rot.headCount} {speciesLabel(rot.species)})</span>
                                 <span className={`text-[10px] px-1.5 py-0.2 rounded font-bold uppercase ${
                                   rot.status === 'Active' ? 'bg-purple-900 text-yellow-300' : 'bg-stone-200 text-stone-800'
                                 }`}>
@@ -885,7 +889,7 @@ export const GrazingView: React.FC<GrazingViewProps> = ({
                         >
                           Plan Next Move
                         </button>
-                        <button
+                        {!selectedFarm && <button
                           onClick={() => {
                             if (confirm(`Remove this rotation record for ${rot.groupName}?`)) {
                               deleteGrazingRotation(rot.id);
@@ -894,7 +898,7 @@ export const GrazingView: React.FC<GrazingViewProps> = ({
                           className="px-2 py-1.5 text-xs text-stone-400 hover:text-red-600 transition-colors"
                         >
                           Delete
-                        </button>
+                        </button>}
                       </div>
                     </div>
                   );
@@ -1041,7 +1045,7 @@ export const GrazingView: React.FC<GrazingViewProps> = ({
                       }}
                       className="w-full px-3 py-2 border border-stone-200 rounded-lg text-sm"
                     >
-                      {(['Cattle', 'Sheep', 'Goat', 'Swine', 'Equine'] as Species[]).map(species => <option key={species}>{species}</option>)}
+                      {(['Cattle', 'Sheep', 'Goat', 'Swine', 'Equine'] as Species[]).map(species => <option key={species} value={species}>{speciesLabel(species)}</option>)}
                     </select>
                   </div>
                   <div>
@@ -1072,7 +1076,7 @@ export const GrazingView: React.FC<GrazingViewProps> = ({
                       </label>
                     ))}
                     {animals.filter(animal => animal.species === groupSpecies && !['Sold', 'Cull', 'Deceased', 'Quarantined'].includes(animal.status)).length === 0 && (
-                      <p className="p-3 text-xs text-stone-500">No available {groupSpecies.toLowerCase()} records to link. You can still create a group using the head count.</p>
+                      <p className="p-3 text-xs text-stone-500">No available {speciesLabel(groupSpecies).toLowerCase()} records to link. You can still create a group using the head count.</p>
                     )}
                   </div>
                   <p className="text-[11px] text-stone-500 mt-1">{selectedAnimalIds.length ? `${selectedAnimalIds.length} linked animal${selectedAnimalIds.length === 1 ? '' : 's'}; saving this selection sets the group head count.` : 'Without linked animal records, the head count above is used.'}</p>
@@ -1122,7 +1126,7 @@ export const GrazingView: React.FC<GrazingViewProps> = ({
                 >
                   {livestockGroups.map(grp => (
                     <option key={grp.id} value={grp.id}>
-                      {grp.name} ({grp.species} - {grp.headCount} head)
+                      {grp.name} ({speciesLabel(grp.species)} - {grp.headCount} head)
                     </option>
                   ))}
                 </select>

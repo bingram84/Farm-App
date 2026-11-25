@@ -1,5 +1,6 @@
 const { normalizeSubscription } = require('./subscription.cjs');
 const { createHash } = require('node:crypto');
+const { canShare, memberRef } = require('./farmSharing.cjs');
 
 class AnimalWriteError extends Error {
   constructor(message, status = 400) {
@@ -26,7 +27,7 @@ function animalLimit(subscription) {
 }
 
 async function writeAnimals(db, uid, animals, {
-  restore = false, merge = false, now = new Date(), freeTierEnabled = true, actorName = 'Farm user',
+  restore = false, merge = false, now = new Date(), freeTierEnabled = true, actorName = 'Farm user', actorId = uid,
 } = {}) {
   if (!uid) throw new AnimalWriteError('Authentication required', 401);
   if (!Array.isArray(animals) || animals.length === 0 || animals.length > 100) {
@@ -46,7 +47,14 @@ async function writeAnimals(db, uid, animals, {
   return db.runTransaction(async (transaction) => {
     const lock = await transaction.get(lockRef);
     const subscriptionSnapshot = await transaction.get(subscriptionRef);
+    const membership = actorId !== uid ? await transaction.get(memberRef(db, uid, actorId)) : null;
+    const sharingFeature = actorId !== uid ? await transaction.get(db.collection('features').doc('farmSharing')) : null;
     const snapshots = await Promise.all(refs.map((ref) => transaction.get(ref)));
+    if (actorId !== uid &&
+        (!sharingFeature.exists || sharingFeature.data().enabled !== true ||
+         !membership.exists || !subscriptionSnapshot.exists || !canShare(subscriptionSnapshot.data(), now))) {
+      throw new AnimalWriteError('You do not have access to this farm.', 403);
+    }
     if (!restore && !subscriptionSnapshot.exists) {
       throw new AnimalWriteError('Subscription status is unavailable. Reconnect and try again.', 503);
     }
@@ -84,6 +92,7 @@ async function writeAnimals(db, uid, animals, {
           actorName: activityActor,
           timestamp: now.toISOString(),
           ownerId: uid,
+          actorId,
         });
       }
     });

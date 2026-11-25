@@ -5,8 +5,9 @@ import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig(() => {
+  const base = process.env.FARM_APP_BASE_PATH === '/farm/' ? '/farm/' : '/';
   return {
-    base: '/',
+    base,
     plugins: [
       {
         name: 'suppress-hmr-client-ws-error',
@@ -24,7 +25,7 @@ export default defineConfig(() => {
         registerType: 'autoUpdate',
         includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'icon.svg'],
         manifest: {
-          id: '/',
+          id: base,
           name: 'QK Farm Management',
           short_name: 'QK Farm Management',
           lang: 'en',
@@ -34,38 +35,38 @@ export default defineConfig(() => {
           display: 'standalone',
           display_override: ['window-controls-overlay', 'standalone', 'minimal-ui'],
           orientation: 'any',
-          start_url: '/',
-          scope: '/',
+          start_url: base,
+          scope: base,
           categories: ['business', 'productivity', 'utilities'],
           shortcuts: [
             {
               name: 'Daily Farm Briefing',
               short_name: 'Briefing',
               description: 'Open Daily Farm Briefing',
-              url: '/?tab=dashboard'
+              url: `${base}?tab=dashboard`
             },
             {
               name: 'Livestock Registry',
               short_name: 'Livestock',
               description: 'Open Livestock Herd & Pedigrees',
-              url: '/?tab=livestock'
+              url: `${base}?tab=livestock`
             }
           ],
           icons: [
             {
-              src: '/pwa-192x192.png',
+              src: `${base}pwa-192x192.png`,
               sizes: '192x192',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: '/pwa-512x512.png',
+              src: `${base}pwa-512x512.png`,
               sizes: '512x512',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: '/pwa-maskable-512x512.png',
+              src: `${base}pwa-maskable-512x512.png`,
               sizes: '512x512',
               type: 'image/png',
               purpose: 'maskable',

@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { useFarm } from '../context/FarmContext';
+import { useFarmSharing } from '../context/FarmSharingContext';
 import { BreedingRecord, Species, Animal } from '../types/farm';
+import { speciesLabel } from '../utils/speciesLabel';
 import { 
   CalendarClock, 
   Plus, 
@@ -31,6 +33,7 @@ export const BreedingView: React.FC<BreedingViewProps> = ({
   onSelectAnimalByTag
 }) => {
   const { animals, breedingRecords, addBreedingRecord, updateBreedingRecord, deleteBreedingRecord } = useFarm();
+  const { selectedFarm } = useFarmSharing();
 
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [damTag, setDamTag] = useState('');
@@ -207,7 +210,7 @@ export const BreedingView: React.FC<BreedingViewProps> = ({
                       </td>
 
                       <td className="py-3 px-4 font-medium text-stone-700">
-                        {brd.species}
+                        {speciesLabel(brd.species)}
                       </td>
 
                       <td className="py-3 px-4">
@@ -253,7 +256,7 @@ export const BreedingView: React.FC<BreedingViewProps> = ({
                               <span>Log Birth</span>
                             </button>
                           )}
-                          <button
+                          {!selectedFarm && <button
                             onClick={() => {
                               if (confirm(`Delete breeding event for ${brd.damTag}?`)) {
                                 deleteBreedingRecord(brd.id);
@@ -262,7 +265,7 @@ export const BreedingView: React.FC<BreedingViewProps> = ({
                             className="p-1 text-stone-400 hover:text-red-600 rounded"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
-                          </button>
+                          </button>}
                         </div>
                       </td>
 
@@ -307,7 +310,7 @@ export const BreedingView: React.FC<BreedingViewProps> = ({
                     <option value="">-- Select Dam --</option>
                     {eligibleDams.map(d => (
                       <option key={d.id} value={d.tagNumber}>
-                        {d.tagNumber} — {d.name} ({d.species})
+                        {d.tagNumber} — {d.name} ({speciesLabel(d.species)})
                       </option>
                     ))}
                   </select>
@@ -324,7 +327,7 @@ export const BreedingView: React.FC<BreedingViewProps> = ({
                     <option value="">-- Select Sire --</option>
                     {eligibleSires.map(s => (
                       <option key={s.id} value={s.tagNumber}>
-                        {s.tagNumber} — {s.name} ({s.species})
+                        {s.tagNumber} — {s.name} ({speciesLabel(s.species)})
                       </option>
                     ))}
                   </select>
@@ -342,8 +345,8 @@ export const BreedingView: React.FC<BreedingViewProps> = ({
                     <option value="Cattle">Cattle (~283d)</option>
                     <option value="Sheep">Sheep (~147d)</option>
                     <option value="Goat">Goat (~150d)</option>
-                    <option value="Swine">Swine (~114d)</option>
-                    <option value="Equine">Equine (~340d)</option>
+                    <option value="Swine">Pigs (~114d)</option>
+                    <option value="Equine">Horses (~340d)</option>
                   </select>
                 </div>
 

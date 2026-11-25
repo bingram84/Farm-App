@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { Animal } from '../types/farm';
+import { speciesLabel } from '../utils/speciesLabel';
 import { X, Printer, Download, Copy, Check, QrCode, ExternalLink, Sparkles, Tag } from 'lucide-react';
 import { useFarm } from '../context/FarmContext';
+import { getAppWebUrl, PUBLIC_APP_URL } from '../utils/appWebUrl';
 
 interface AnimalQRCodeModalProps {
   animal: Animal | null;
@@ -16,12 +18,12 @@ export const AnimalQRCodeModal: React.FC<AnimalQRCodeModalProps> = ({ animal, is
   const [copied, setCopied] = useState(false);
 
   const profileUrl = typeof window !== 'undefined' && animal
-    ? `${window.location.origin}/?animalTag=${encodeURIComponent(animal.tagNumber)}`
+    ? `${getAppWebUrl()}?animalTag=${encodeURIComponent(animal.tagNumber)}`
     : '';
 
   useEffect(() => {
     if (isOpen && animal) {
-      const targetUrl = profileUrl || `https://qklabs.us/?animalTag=${animal.tagNumber}`;
+      const targetUrl = profileUrl || `${PUBLIC_APP_URL}?animalTag=${encodeURIComponent(animal.tagNumber)}`;
       QRCode.toDataURL(targetUrl, {
         width: 300,
         margin: 2,
@@ -77,7 +79,7 @@ export const AnimalQRCodeModal: React.FC<AnimalQRCodeModalProps> = ({ animal, is
             <div class="farm-header">${farmName || 'QK Farm'} Ear Tag</div>
             <div class="tag-number">#${animal.tagNumber}</div>
             <div class="animal-name">${animal.name || 'Livestock Record'}</div>
-            <div class="details">${animal.breed} · ${animal.species} · ${animal.sex} ${animal.pasture ? `· Pasture: ${animal.pasture}` : ''}</div>
+            <div class="details">${animal.breed} · ${speciesLabel(animal.species)} · ${animal.sex} ${animal.pasture ? `· Pasture: ${animal.pasture}` : ''}</div>
             <img src="${qrDataUrl}" class="qr-img" alt="QR Code" />
             <div class="scan-tip">Scan Camera to Open Animal Profile</div>
           </div>
@@ -113,7 +115,7 @@ export const AnimalQRCodeModal: React.FC<AnimalQRCodeModalProps> = ({ animal, is
             Ear Tag #{animal.tagNumber}
           </h3>
           <p className="text-xs text-purple-200 mt-0.5">
-            {animal.name ? `${animal.name} · ` : ''}{animal.breed} {animal.species}
+            {animal.name ? `${animal.name} · ` : ''}{animal.breed} {speciesLabel(animal.species)}
           </p>
         </div>
 
@@ -137,7 +139,7 @@ export const AnimalQRCodeModal: React.FC<AnimalQRCodeModalProps> = ({ animal, is
             )}
 
             <div className="text-xs text-stone-600 dark:text-stone-400 mb-3">
-              {animal.breed} · {animal.species} ({animal.sex})
+              {animal.breed} · {speciesLabel(animal.species)} ({animal.sex})
             </div>
 
             {/* QR Code Container */}

@@ -9,6 +9,10 @@ const { ensureSubscription } = require('./subscription.cjs');
 const { reserveInterstitial } = require('./adReservations.cjs');
 const { AnimalWriteError, writeAnimals } = require('./animalWrites.cjs');
 const {
+  FarmSharingError, acceptFarmInvitation, createFarmInvitation, removeFarmMember,
+  refreshFarmMembership, revokeFarmInvitation,
+} = require('./farmSharing.cjs');
+const {
   GOOGLE_PLAY_LIFETIME_PRODUCT_ID,
   GOOGLE_PLAY_PACKAGE_NAME,
   GOOGLE_PLAY_PRODUCT_IDS,
@@ -25,6 +29,7 @@ const { google } = require('googleapis');
 const geminiApiKey = defineSecret('GEMINI_API_KEY');
 const googlePlayBillingEnabled = defineString('GOOGLE_PLAY_BILLING_ENABLED', { default: 'false' });
 const freeTierEnabled = defineString('FREE_TIER_ENABLED', { default: 'false' });
+const farmSharingEnabled = defineString('FARM_SHARING_ENABLED', { default: 'false' });
 const projectId = process.env.GCLOUD_PROJECT || process.env.GCP_PROJECT;
 let androidPublisher;
 
@@ -49,7 +54,7 @@ app.use((req, res, next) => {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Vary', 'Origin');
     res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
-    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
   }
   if (req.method === 'OPTIONS') return res.sendStatus(origin && allowedOrigins.has(origin) ? 204 : 403);
   return next();
@@ -66,6 +71,7 @@ async function requireFirebaseUser(req, res, next) {
     const decodedToken = await getAuth().verifyIdToken(match[1]);
     if (!decodedToken.uid) return res.status(401).json({ error: 'Authentication required' });
     res.locals.userId = decodedToken.uid;
+    res.locals.user = decodedToken;
     return next();
   } catch {
     return res.status(401).json({ error: 'Authentication required' });
@@ -73,6 +79,94 @@ async function requireFirebaseUser(req, res, next) {
 }
 
 app.use('/api', requireFirebaseUser);
+
+app.use('/api/farm-sharing', (_req, res, next) => {
+  if (farmSharingEnabled.value() !== 'true') {
+    return res.status(403).json({ error: 'Farm sharing is not available yet.' });
+  }
+  return next();
+});
+
+app.get('/api/farm-sharing', async (_req, res) => {
+  try {
+    const db = getFirestore();
+    const uid = res.locals.userId;
+    const [members, invitations, farms] = await Promise.all([
+      db.collection('farmMembers').doc(uid).collection('members').get(),
+      db.collection('farmInvitations').where('ownerId', '==', uid).get(),
+      db.collection('userFarms').doc(uid).collection('farms').get(),
+    ]);
+    const now = Date.now();
+    const sharedFarms = (await Promise.all(farms.docs.map(async (farm) => {
+      const membership = await refreshFarmMembership(db, farm.id, uid);
+      if (!membership) return null;
+      const settings = await db.collection('farmSettings').where('ownerId', '==', farm.id).get();
+      const general = settings.docs.find((entry) => entry.id === `${farm.id}__general`) ??
+        settings.docs.find((entry) => entry.id === 'general');
+      return { ...membership, farmName: general?.data().farmName || 'Shared farm' };
+    }))).filter(Boolean);
+    return res.json({
+      members: members.docs.map((entry) => ({ userId: entry.id, email: entry.data().email })),
+      invitations: invitations.docs
+        .filter((entry) => entry.data().status === 'pending' && entry.data().expiresAt > now)
+        .map((entry) => ({ id: entry.id, email: entry.data().email, expiresAt: entry.data().expiresAt })),
+      farms: sharedFarms,
+    });
+  } catch (error) {
+    console.error('Unable to load shared farms:', error);
+    return res.status(500).json({ error: 'Shared farms could not be loaded.' });
+  }
+});
+
+app.post('/api/farm-sharing/invitations', async (req, res) => {
+  try {
+    if (res.locals.user.email_verified !== true || res.locals.user.firebase?.sign_in_provider !== 'google.com') {
+      throw new FarmSharingError('Sign in with a verified Google account.', 403);
+    }
+    if (typeof req.body?.email === 'string' &&
+        req.body.email.trim().toLowerCase() === res.locals.user.email?.toLowerCase()) {
+      throw new FarmSharingError('You cannot invite your own account.');
+    }
+    const invitation = await createFarmInvitation(getFirestore(), res.locals.userId, req.body?.email);
+    return res.json(invitation);
+  } catch (error) {
+    if (error instanceof FarmSharingError) return res.status(error.status).json({ error: error.message });
+    console.error('Unable to create farm invitation:', error);
+    return res.status(500).json({ error: 'The invitation could not be created.' });
+  }
+});
+
+app.post('/api/farm-sharing/accept', async (req, res) => {
+  try {
+    return res.json(await acceptFarmInvitation(getFirestore(), res.locals.user, req.body?.token));
+  } catch (error) {
+    if (error instanceof FarmSharingError) return res.status(error.status).json({ error: error.message });
+    console.error('Unable to accept farm invitation:', error);
+    return res.status(500).json({ error: 'The invitation could not be accepted.' });
+  }
+});
+
+app.delete('/api/farm-sharing/members/:userId', async (req, res) => {
+  try {
+    await removeFarmMember(getFirestore(), res.locals.userId, req.params.userId);
+    return res.status(204).end();
+  } catch (error) {
+    if (error instanceof FarmSharingError) return res.status(error.status).json({ error: error.message });
+    console.error('Unable to remove farm member:', error);
+    return res.status(500).json({ error: 'The helper could not be removed.' });
+  }
+});
+
+app.delete('/api/farm-sharing/invitations/:invitationId', async (req, res) => {
+  try {
+    await revokeFarmInvitation(getFirestore(), res.locals.userId, req.params.invitationId);
+    return res.status(204).end();
+  } catch (error) {
+    if (error instanceof FarmSharingError) return res.status(error.status).json({ error: error.message });
+    console.error('Unable to revoke farm invitation:', error);
+    return res.status(500).json({ error: 'The invitation could not be revoked.' });
+  }
+});
 
 app.post('/api/subscription/ensure-trial', async (_req, res) => {
   try {
@@ -128,11 +222,19 @@ app.post('/api/animals/:operation', async (req, res) => {
     return res.status(404).json({ error: 'Unknown animal operation' });
   }
   try {
-    const result = await writeAnimals(getFirestore(), res.locals.userId, req.body?.animals, {
+    const ownerId = req.body?.ownerId ?? res.locals.userId;
+    if (typeof ownerId !== 'string' || !ownerId || ownerId.includes('/') || ownerId.length > 128) {
+      return res.status(400).json({ error: 'Invalid farm owner.' });
+    }
+    if (ownerId !== res.locals.userId && farmSharingEnabled.value() !== 'true') {
+      return res.status(403).json({ error: 'Farm sharing is not available yet.' });
+    }
+    const result = await writeAnimals(getFirestore(), ownerId, req.body?.animals, {
       restore: operation === 'restore',
       merge: operation === 'restore' && req.body?.merge === true,
       freeTierEnabled: freeTierEnabled.value() === 'true',
       actorName: req.body?.actorName,
+      actorId: res.locals.userId,
     });
     return res.json(result);
   } catch (error) {

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useFarm } from '../context/FarmContext';
 import { GrazingRotation, Species } from '../types/farm';
+import { speciesLabel } from '../utils/speciesLabel';
 import { X, Calendar, Compass, Clock, Check, Mic, Sparkles, AlertCircle } from 'lucide-react';
 import { VoiceDictationButton } from './VoiceDictationButton';
 import { isSpeechRecognitionSupported, playAudioFeedback } from '../utils/speechRecognition';
@@ -288,14 +289,14 @@ export const GrazingRotationModal: React.FC<GrazingRotationModalProps> = ({
               >
                 {livestockGroups.map(grp => (
                   <option key={grp.id} value={grp.id}>
-                    {grp.name} ({grp.species} - {grp.headCount} head)
+                    {grp.name} ({speciesLabel(grp.species)} - {grp.headCount} head)
                   </option>
                 ))}
               </select>
               {selectedGroupObj && (
                 <div className="mt-1 text-[11px] text-stone-500 flex items-center gap-1.5">
                   <span className="inline-block w-2 h-2 rounded-full bg-purple-700" />
-                  <span>Head count: {selectedGroupObj.headCount} {selectedGroupObj.species}</span>
+                  <span>Head count: {selectedGroupObj.headCount} {speciesLabel(selectedGroupObj.species)}</span>
                 </div>
               )}
             </div>

@@ -15,6 +15,7 @@ import {
   Share2
 } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
+import { getAppWebUrl } from '../utils/appWebUrl';
 
 interface PCDesktopDownloadModalProps {
   isOpen: boolean;
@@ -27,17 +28,6 @@ export const PCDesktopDownloadModal: React.FC<PCDesktopDownloadModalProps> = ({ 
   const [activeTab, setActiveTab] = useState<'install-pc' | 'sync'>('install-pc');
 
   if (!isOpen) return null;
-
-  const getAppWebUrl = (): string => {
-    const appWebUrl = 'https://gen-lang-client-0588394786.web.app';
-    if (typeof window === 'undefined') return appWebUrl;
-    const host = window.location.hostname;
-    const protocol = window.location.protocol;
-    if (!host || host === 'localhost' || host === '127.0.0.1' || protocol === 'file:' || protocol === 'capacitor:') {
-      return appWebUrl;
-    }
-    return window.location.origin;
-  };
 
   const currentUrl = getAppWebUrl();
 
@@ -157,15 +147,6 @@ export const PCDesktopDownloadModal: React.FC<PCDesktopDownloadModalProps> = ({ 
                         <ExternalLink className="w-4 h-4 stroke-[2.5]" />
                         <span>Open Direct Tab to Install</span>
                       </button>
-
-                      <a
-                        href="/qk-farm-android-project.zip"
-                        download="qk-farm-android-project.zip"
-                        className="flex items-center gap-2 px-4 py-2.5 bg-cyan-400 hover:bg-cyan-300 text-stone-950 font-black rounded-xl shadow-md active:scale-95 transition-all"
-                      >
-                        <Download className="w-4 h-4 stroke-[2.5]" />
-                        <span>Download Project ZIP (.zip)</span>
-                      </a>
 
                       <button
                         onClick={handleCopyLink}
