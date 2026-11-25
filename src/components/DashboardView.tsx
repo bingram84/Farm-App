@@ -112,7 +112,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           )}
 
           {/* View Mode Dropdown Menu (Replaces horizontal buttons across top) */}
-          <div className="relative shrink-0" ref={modeDropdownRef}>
+          <div className="relative w-full sm:w-auto sm:shrink-0" ref={modeDropdownRef}>
           <button
             onClick={() => setModeDropdownOpen(prev => !prev)}
             className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-purple-900 text-yellow-300 hover:bg-purple-800 font-bold text-xs sm:text-sm border border-purple-950 transition-all shadow-2xs group"
@@ -131,7 +131,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </button>
 
           {modeDropdownOpen && (
-            <div className="absolute right-0 mt-2 w-72 sm:w-80 max-w-[calc(100vw-1.5rem)] bg-white rounded-2xl shadow-xl border border-stone-200 py-2 z-50 text-xs animate-in fade-in slide-in-from-top-1 duration-150">
+            <div className="absolute left-0 sm:left-auto sm:right-0 mt-2 w-72 sm:w-80 max-w-[calc(100vw-1.5rem)] bg-white rounded-2xl shadow-xl border border-stone-200 py-2 z-50 text-xs animate-in fade-in slide-in-from-top-1 duration-150">
               <div className="px-4 py-2 text-[11px] font-bold text-stone-400 uppercase tracking-wider border-b border-stone-100 flex items-center justify-between">
                 <span>Dashboard View</span>
                 <span className="text-[10px] text-purple-900 font-mono">Mode</span>

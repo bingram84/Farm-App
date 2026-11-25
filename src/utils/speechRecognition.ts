@@ -128,8 +128,11 @@ export function playAudioFeedback(type: 'start' | 'stop' | 'success' | 'hey-goog
 /**
  * Speaks a response aloud like Google Assistant / Gemini voice
  */
-export function speakText(text: string, onEnd?: () => void) {
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+export function speakText(text: string, onEnd?: () => void, onError?: (message: string) => void) {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
+    onError?.('Read aloud is not supported on this device.');
+    return;
+  }
   try {
     window.speechSynthesis.cancel(); // Stop any pending speech
     const utterance = new SpeechSynthesisUtterance(text);
@@ -149,10 +152,19 @@ export function speakText(text: string, onEnd?: () => void) {
     if (onEnd) {
       utterance.onend = onEnd;
     }
+    utterance.onerror = (event) => {
+      if (event.error === 'canceled' || event.error === 'interrupted') {
+        onError?.('Briefing playback was interrupted.');
+      } else {
+        console.error('Speech playback failed:', event.error);
+        onError?.('Unable to read the briefing aloud. Check your device audio and try again.');
+      }
+    };
 
     window.speechSynthesis.speak(utterance);
-  } catch {
-    // Ignore speech errors
+  } catch (error) {
+    console.error('Speech playback failed:', error);
+    onError?.('Unable to read the briefing aloud. Check your device audio and try again.');
   }
 }
 

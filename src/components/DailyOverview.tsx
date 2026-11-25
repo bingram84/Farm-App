@@ -1,6 +1,8 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useFarm } from '../context/FarmContext';
 import { Animal, MedicalRecord, BreedingRecord, GrazingRotation } from '../types/farm';
+import { generateVoiceBriefing } from '../utils/voiceBriefing';
+import { speakText } from '../utils/speechRecognition';
 import { 
   AlertTriangle, 
   HeartPulse, 
@@ -21,6 +23,8 @@ import {
   Sparkles,
   Printer,
   Copy,
+  Volume2,
+  VolumeX,
   X,
   Check
 } from 'lucide-react';
@@ -60,6 +64,17 @@ export const DailyOverview: React.FC<DailyOverviewProps> = ({
   const [activeFilter, setActiveFilter] = useState<OverviewFilter>('all');
   const [calendarRange, setCalendarRange] = useState<'all' | 'today' | 'week' | 'month'>('all');
   const [copiedBriefing, setCopiedBriefing] = useState(false);
+  const [isReadingBriefing, setIsReadingBriefing] = useState(false);
+  const [speechError, setSpeechError] = useState<string | null>(null);
+  const playbackRef = useRef({ id: 0, active: false });
+
+  useEffect(() => () => {
+    if (playbackRef.current.active) {
+      playbackRef.current.active = false;
+      playbackRef.current.id++;
+      window.speechSynthesis.cancel();
+    }
+  }, []);
 
   // Today's date normalized to midnight
   const today = useMemo(() => {
@@ -323,6 +338,34 @@ export const DailyOverview: React.FC<DailyOverviewProps> = ({
     return calendarItems;
   }, [calendarItems, calendarRange]);
 
+  const handleReadBriefing = () => {
+    if (playbackRef.current.active) {
+      playbackRef.current.active = false;
+      playbackRef.current.id++;
+      window.speechSynthesis.cancel();
+      setIsReadingBriefing(false);
+      return;
+    }
+
+    setSpeechError(null);
+    const id = ++playbackRef.current.id;
+    playbackRef.current.active = true;
+    setIsReadingBriefing(true);
+    const briefing = generateVoiceBriefing(
+      'full_briefing', animals, medicalRecords, breedingRecords, pastures, grazingRotations, farmName
+    );
+    const finish = () => {
+      if (playbackRef.current.id !== id) return;
+      playbackRef.current.active = false;
+      setIsReadingBriefing(false);
+    };
+    speakText(briefing.spokenText, finish, (message) => {
+      if (playbackRef.current.id !== id) return;
+      finish();
+      setSpeechError(message);
+    });
+  };
+
   // Handle Copy Daily Briefing
   const handleCopyBriefing = () => {
     const textLines = [
@@ -388,6 +431,14 @@ export const DailyOverview: React.FC<DailyOverviewProps> = ({
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             <button
+              onClick={handleReadBriefing}
+              className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-white/10 hover:bg-white/20 text-white border border-white/15 transition-colors flex items-center gap-1.5 shadow-2xs backdrop-blur-xs"
+              title={isReadingBriefing ? 'Stop reading the briefing' : 'Read the briefing summary aloud'}
+            >
+              {isReadingBriefing ? <VolumeX className="w-3.5 h-3.5 text-yellow-300" /> : <Volume2 className="w-3.5 h-3.5 text-yellow-300" />}
+              <span>{isReadingBriefing ? 'Stop Reading' : 'Read Aloud'}</span>
+            </button>
+            <button
               onClick={handleCopyBriefing}
               className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-white/10 hover:bg-white/20 text-white border border-white/15 transition-colors flex items-center gap-1.5 shadow-2xs backdrop-blur-xs"
               title="Copy Daily Briefing Summary to Clipboard"
@@ -405,6 +456,7 @@ export const DailyOverview: React.FC<DailyOverviewProps> = ({
             </button>
           </div>
         </div>
+        {speechError && <p role="alert" className="relative z-10 mt-3 text-xs text-rose-200">{speechError}</p>}
 
         {/* Executive Metric Cards (4 Pillars) */}
         <div className="relative z-10 grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mt-5">
