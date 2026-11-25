@@ -48,6 +48,12 @@ The Android app displays an adaptive AdMob banner for every account tier. Google
 
 Run `npm run cap:build` for Google test ads. Build the production Android assets with `npm run cap:build:release` to use the production banner unit. Before publishing, complete the Google Play Data safety disclosures for the Google Mobile Ads SDK and verify the app-ads.txt setup in AdMob. Test the production unit only with real releases and never click your own live ads.
 
+## Web AdSense banner
+
+The PWA has a responsive AdSense banner for all account tiers, disabled by default. It runs only on `gen-lang-client-0588394786.web.app`; Android continues to use AdMob. Set `VITE_ADSENSE_MODE=privacy-test` at build time to load Google's tag and privacy messages without requesting the banner. Keep Auto ads off: Google's tag can otherwise place ads independently. The existing web sponsor banner remains in place during this test. Google Privacy & messaging must be published and the US Do Not Sell or Share link is provided by Google's AdSense message, not a custom override.
+
+Before enabling, wait for AdSense site approval, resolve the US message's experiment settings and European partner preview, and verify consent, revocation, and US opt-out signals in `privacy-test` mode on the approved site using Google's privacy-message test parameters. Do not click live ads. Confirm Google can review the signed-in app without exposing private farm data. Building with `VITE_ADSENSE_MODE=live` and deploying it can start live banner requests.
+
 ## Dependency Security
 
 The root `overrides` keep Firebase Firestore and Workbox on patched `@grpc/grpc-js` and `glob` versions while their current dependency ranges still select vulnerable versions. Retain these overrides until upstream ranges are updated, and rerun `npm audit` after dependency changes. Spreadsheet imports use the SheetJS-compatible `@e965/xlsx` fork because the existing `xlsx@0.18.5` package has no published fix; `.xls` and `.xlsx` parsing should be checked when changing that dependency.

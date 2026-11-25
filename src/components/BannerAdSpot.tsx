@@ -9,6 +9,8 @@ import {
   BannerAdSize
 } from '@capacitor-community/admob';
 import { reportError } from '../utils/errorReporting';
+import { webAdSenseMode } from '../utils/webAdSense';
+import { WebAdSenseBanner } from './WebAdSenseBanner';
 import { 
   Megaphone, 
   ExternalLink, 
@@ -637,6 +639,13 @@ const WebBannerAdSpot: React.FC<BannerAdSpotProps> = ({
 export const BannerAdSpot: React.FC<BannerAdSpotProps> = (props) => {
   if (Capacitor.getPlatform() === 'android') {
     return <AndroidAdMobBannerSpot className={props.className} />;
+  }
+  const mode = webAdSenseMode(Capacitor.getPlatform(), import.meta.env.VITE_ADSENSE_MODE, window.location.hostname);
+  if (mode === 'live') {
+    return <WebAdSenseBanner mode={mode} className={props.className} />;
+  }
+  if (mode === 'privacy-test') {
+    return <><WebAdSenseBanner mode={mode} className={props.className} /><WebBannerAdSpot {...props} /></>;
   }
   return <WebBannerAdSpot {...props} />;
 };
