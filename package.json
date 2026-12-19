@@ -9,7 +9,7 @@
     "build": "vite build",
     "build:hosting": "vite build && cross-env FARM_APP_BASE_PATH=/farm/ vite build --outDir dist/farm",
     "cap:build": "cross-env VITE_ADMOB_USE_TEST_ADS=true vite build && npx cap sync",
-    "cap:build:release": "cross-env VITE_ADMOB_USE_TEST_ADS=false vite build && npx cap sync android",
+    "cap:build:release": "cross-env VITE_ADMOB_USE_TEST_ADS=false VITE_ADMOB_INTERSTITIALS=true VITE_BRANDED_AUTH=true vite build && npx cap sync android",
     "cap:sync": "npx cap sync",
     "cap:add:android": "npx cap add android",
     "cap:add:ios": "npx cap add ios",

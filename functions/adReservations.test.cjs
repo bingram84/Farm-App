@@ -27,8 +27,9 @@ const paid = {
 test('limits concurrent reservations per account and resets on the next UTC day', async () => {
   const db = createDatabase({ alice: free, bob: free });
   const now = new Date('2026-01-01T23:58:00.000Z');
-  const results = await Promise.all(Array.from({ length: 10 }, () => reserveInterstitial(db, 'alice', now)));
-  assert.equal(results.filter((result) => result.allowed).length, 4);
+  const results = await Promise.all(Array.from({ length: 12 }, () => reserveInterstitial(db, 'alice', now)));
+  assert.equal(results.filter((result) => result.allowed).length, 10);
+  assert.equal(results.filter((result) => result.reason === 'daily_limit').length, 2);
   assert.equal((await reserveInterstitial(db, 'bob', now)).allowed, true);
   assert.equal((await reserveInterstitial(db, 'alice', new Date('2026-01-02T00:00:00.000Z'))).allowed, true);
 });

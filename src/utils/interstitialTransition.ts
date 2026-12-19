@@ -7,7 +7,7 @@ export function interstitialDue(options: {
 }): boolean {
   return options.ready && options.actions >= 3 &&
     options.now - options.loadedAt < 55 * 60_000 &&
-    (options.lastShown === 0 || options.now - options.lastShown >= 5 * 60_000);
+    (options.lastShown === 0 || options.now - options.lastShown >= 3 * 60_000);
 }
 
 export async function reserveWithinDeadline(

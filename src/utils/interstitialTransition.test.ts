@@ -2,13 +2,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { interstitialDue, reserveWithinDeadline } from './interstitialTransition';
 
-test('requires a ready ad, three transitions, a five-minute gap and a fresh load', () => {
+test('requires a ready ad, three transitions, a three-minute gap and a fresh load', () => {
   const state = { ready: true, actions: 3, loadedAt: 1_000, lastShown: 0, now: 2_000 };
   assert.equal(interstitialDue(state), true);
   assert.equal(interstitialDue({ ...state, ready: false }), false);
   assert.equal(interstitialDue({ ...state, actions: 2 }), false);
-  assert.equal(interstitialDue({ ...state, lastShown: 1_000, now: 300_999 }), false);
-  assert.equal(interstitialDue({ ...state, lastShown: 1_000, now: 301_000 }), true);
+  assert.equal(interstitialDue({ ...state, lastShown: 1_000, now: 180_999 }), false);
+  assert.equal(interstitialDue({ ...state, lastShown: 1_000, now: 181_000 }), true);
   assert.equal(interstitialDue({ ...state, now: 1_000 + 55 * 60_000 }), false);
 });
 

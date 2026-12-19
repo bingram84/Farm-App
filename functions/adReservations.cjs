@@ -1,6 +1,6 @@
 const { normalizeSubscription } = require('./subscription.cjs');
 
-const DAILY_LIMIT = 4;
+const DAILY_LIMIT = 10;
 
 async function reserveInterstitial(db, uid, now = new Date(), options = {}) {
   if (!uid) throw new Error('A Firebase user ID is required');
