@@ -82,6 +82,8 @@ Sign in with the same Google account on each device. Firestore records are scope
 
 For the Android Capacitor app, Firebase Authentication must also allow the local WebView origin: in Firebase Console open **Authentication > Settings > Authorized domains** and ensure `localhost` is listed. The app uses `https://localhost` internally. Firestore rules deployment does not change this Authentication setting.
 
+Branded sign-in through `qklabs.us` is opt-in with `VITE_BRANDED_AUTH=true` at build time. It applies to the website on `qklabs.us` and to Android; other platforms and hostnames keep the original Firebase auth domain. The website Worker must proxy the Firebase auth helper and initialization paths, and the Google OAuth client must authorize the `qklabs.us` origin and `https://qklabs.us/__/auth/handler` redirect URI. Keep the flag off in production until popup and redirect sign-in, Google integrations, existing accounts, and Android WebView behavior are tested on real devices. A deployed website does not update installed Android apps.
+
 For safety, legacy unscoped local data and Firestore records without the matching `ownerId` are not automatically assigned to the first account that signs in. Export local data before upgrading, then import it while signed in to the intended account. Existing Firestore records already tagged with that account's Firebase user ID continue to sync.
 
 ## Farm Branding and Installed Icons

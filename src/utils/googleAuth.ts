@@ -16,11 +16,21 @@ import {
   browserLocalPersistence
 } from 'firebase/auth';
 import { getFirestore, enableIndexedDbPersistence } from 'firebase/firestore';
+import { Capacitor } from '@capacitor/core';
 import firebaseConfig from '../../firebase-applet-config.json';
+import { authDomainFor } from './authDomain';
 import { reportError } from './errorReporting';
 
 // Reuse existing app if already initialized
-const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
+const app = getApps().length > 0 ? getApp() : initializeApp({
+  ...firebaseConfig,
+  authDomain: authDomainFor(
+    Capacitor.getPlatform(),
+    window.location.hostname,
+    import.meta.env.VITE_BRANDED_AUTH === 'true',
+    firebaseConfig.authDomain,
+  ),
+});
 
 export const auth = getAuth(app);
 
