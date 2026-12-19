@@ -14,35 +14,16 @@ import { WebAdSenseBanner } from './WebAdSenseBanner';
 import { useSubscription } from '../context/SubscriptionContext';
 import { 
   Megaphone, 
-  ExternalLink, 
   X, 
   Settings, 
   Info, 
-  Check, 
-  RotateCw,
-  Tractor,
-  Wheat,
-  ShieldCheck
+  Check
 } from 'lucide-react';
 
 interface BannerAdSpotProps {
   placement?: 'top-leaderboard' | 'in-feed' | 'bottom-sticky';
   className?: string;
   onAdConsentChange?: (canRequestAds: boolean) => void;
-}
-
-interface SponsorCampaign {
-  id: string;
-  sponsorName: string;
-  headline: string;
-  subline: string;
-  ctaText: string;
-  badge: string;
-  bgColor: string;
-  textColor: string;
-  badgeColor: string;
-  icon: 'tractor' | 'wheat' | 'shield';
-  linkUrl: string;
 }
 
 const TEST_BANNER_AD_ID = 'ca-app-pub-3940256099942544/6300978111';
@@ -219,54 +200,10 @@ const AndroidAdMobBannerSpot: React.FC<{ className?: string; onAdConsentChange?:
   );
 };
 
-const DEFAULT_CAMPAIGNS: SponsorCampaign[] = [
-  {
-    id: 'camp-1',
-    sponsorName: 'Titan Ag Equipment & Precision Steer',
-    headline: 'Spring Financing: 0% APR for 48 Months on Utility Tractors',
-    subline: 'Heavy-duty front loaders, balers & automated GPS guidance for livestock operations.',
-    ctaText: 'Claim 0% Offer',
-    badge: 'Equipment Partner',
-    bgColor: 'bg-gradient-to-r from-emerald-950 via-emerald-900 to-stone-900',
-    textColor: 'text-white',
-    badgeColor: 'bg-amber-400 text-stone-950 font-bold',
-    icon: 'tractor',
-    linkUrl: '#'
-  },
-  {
-    id: 'camp-2',
-    sponsorName: 'Pioneer & Corteva Genetics',
-    headline: 'High-Protein Alfalfa & Drought-Resilient Seed Mixes',
-    subline: 'Maximize tons/acre yield with verified non-GMO rotational grazing varieties.',
-    ctaText: 'View 2026 Seed Guide',
-    badge: 'Seed & Forage Sponsor',
-    bgColor: 'bg-gradient-to-r from-stone-900 via-stone-850 to-emerald-950',
-    textColor: 'text-white',
-    badgeColor: 'bg-emerald-400 text-stone-950 font-bold',
-    icon: 'wheat',
-    linkUrl: '#'
-  },
-  {
-    id: 'camp-3',
-    sponsorName: 'HerdGuard Veterinary & Vaccine Systems',
-    headline: 'Comprehensive 7-Way Livestock Immunization & Pour-On Kits',
-    subline: 'Veterinary-formulated herd protection with zero meat withdrawal penalties on routine doses.',
-    ctaText: 'Request Herd Kit',
-    badge: 'Animal Health',
-    bgColor: 'bg-gradient-to-r from-sky-950 via-stone-900 to-emerald-950',
-    textColor: 'text-white',
-    badgeColor: 'bg-sky-400 text-stone-950 font-bold',
-    icon: 'shield',
-    linkUrl: '#'
-  }
-];
-
 const WebBannerAdSpot: React.FC<BannerAdSpotProps> = ({
-  placement = 'top-leaderboard',
   className = ''
 }) => {
   const [isVisible, setIsVisible] = useState(true);
-  const [currentCampaignIndex, setCurrentCampaignIndex] = useState(0);
   const [isConfigOpen, setIsConfigOpen] = useState(false);
   
   // Custom Ad Configuration
@@ -274,8 +211,6 @@ const WebBannerAdSpot: React.FC<BannerAdSpotProps> = ({
   const [useCustomAd, setUseCustomAd] = useState<boolean>(false);
   const [customBannerImageUrl, setCustomBannerImageUrl] = useState<string>('');
   const [customLinkUrl, setCustomLinkUrl] = useState<string>('');
-  const [autoRotate, setAutoRotate] = useState<boolean>(true);
-  const [clickNotification, setClickNotification] = useState<string | null>(null);
 
   // Load configuration from localStorage if present
   useEffect(() => {
@@ -287,35 +222,23 @@ const WebBannerAdSpot: React.FC<BannerAdSpotProps> = ({
         if (parsed.useCustomAd !== undefined) setUseCustomAd(parsed.useCustomAd);
         if (parsed.customBannerImageUrl) setCustomBannerImageUrl(parsed.customBannerImageUrl);
         if (parsed.customLinkUrl) setCustomLinkUrl(parsed.customLinkUrl);
-        if (parsed.autoRotate !== undefined) setAutoRotate(parsed.autoRotate);
         if (parsed.isVisible !== undefined) setIsVisible(parsed.isVisible);
       }
-    } catch {}
+    } catch (error) {
+      reportError(error, 'storage', 'read-sponsor-config');
+    }
   }, []);
 
   // Save configuration changes
-  const saveConfig = () => {
+  const saveConfig = (config = { customHtml, useCustomAd, customBannerImageUrl, customLinkUrl, isVisible }) => {
     try {
-      localStorage.setItem('agricore_banner_ad_config', JSON.stringify({
-        customHtml,
-        useCustomAd,
-        customBannerImageUrl,
-        customLinkUrl,
-        autoRotate,
-        isVisible
-      }));
-    } catch {}
+      localStorage.setItem('agricore_banner_ad_config', JSON.stringify(config));
+    } catch (error) {
+      reportError(error, 'storage', 'save-sponsor-config');
+      return;
+    }
     setIsConfigOpen(false);
   };
-
-  // Auto-rotate default campaigns every 12 seconds
-  useEffect(() => {
-    if (!autoRotate || useCustomAd) return;
-    const interval = setInterval(() => {
-      setCurrentCampaignIndex((prev) => (prev + 1) % DEFAULT_CAMPAIGNS.length);
-    }, 12000);
-    return () => clearInterval(interval);
-  }, [autoRotate, useCustomAd]);
 
   if (!isVisible) {
     return (
@@ -332,8 +255,6 @@ const WebBannerAdSpot: React.FC<BannerAdSpotProps> = ({
     );
   }
 
-  const campaign = DEFAULT_CAMPAIGNS[currentCampaignIndex];
-
   return (
     <div className={`w-full ${className}`}>
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-3 pb-1">
@@ -342,7 +263,7 @@ const WebBannerAdSpot: React.FC<BannerAdSpotProps> = ({
         <div className="flex items-center justify-between px-1 mb-1 text-[10px] font-mono text-stone-400">
           <div className="flex items-center gap-1.5 uppercase tracking-wider font-semibold">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-700 inline-block" />
-            <span>Advertisement</span>
+            <span>{useCustomAd && (customHtml || customBannerImageUrl) ? 'Advertisement' : 'Sponsor settings'}</span>
             <span className="text-stone-300">·</span>
             <span className="hidden sm:inline">Leaderboard 728×90 / Responsive Mobile Unit</span>
           </div>
@@ -365,7 +286,7 @@ const WebBannerAdSpot: React.FC<BannerAdSpotProps> = ({
           </div>
         </div>
 
-        {/* Custom Ad / Script Render or Native Sponsor Banner */}
+        {/* Custom sponsor banner */}
         {useCustomAd ? (
           customHtml ? (
             <div 
@@ -390,87 +311,7 @@ const WebBannerAdSpot: React.FC<BannerAdSpotProps> = ({
               Custom ad slot active. Click "Ad Settings" above to insert your ad embed code or image banner URL.
             </div>
           )
-        ) : (
-          /* Native High-Impact Agricultural Sponsor Banner (728x90 scale) */
-          <div className={`relative rounded-xl overflow-hidden shadow-2xs border border-stone-800 ${campaign.bgColor} ${campaign.textColor} p-3 sm:py-3.5 sm:px-5 transition-all`}>
-            
-            {/* Subtle Texture Highlights */}
-            <div className="absolute top-0 right-0 -mt-4 -mr-4 w-36 h-36 rounded-full bg-white/5 blur-2xl pointer-events-none" />
-            
-            <div className="relative flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              
-              {/* Left Side: Badge + Copy */}
-              <div className="flex items-start sm:items-center gap-3">
-                <div className="hidden md:flex w-10 h-10 rounded-xl bg-white/10 items-center justify-center shrink-0 border border-white/10">
-                  {campaign.icon === 'tractor' && <Tractor className="w-5 h-5 text-amber-300" />}
-                  {campaign.icon === 'wheat' && <Wheat className="w-5 h-5 text-emerald-300" />}
-                  {campaign.icon === 'shield' && <ShieldCheck className="w-5 h-5 text-sky-300" />}
-                </div>
-
-                <div className="space-y-0.5">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className={`text-[9px] uppercase px-1.5 py-0.2 rounded font-mono ${campaign.badgeColor}`}>
-                      {campaign.badge}
-                    </span>
-                    <span className="text-[11px] font-bold text-stone-300">
-                      {campaign.sponsorName}
-                    </span>
-                  </div>
-                  
-                  <div className="text-xs sm:text-sm font-extrabold tracking-tight text-white leading-snug">
-                    {campaign.headline}
-                  </div>
-
-                  <p className="text-[11px] text-stone-300 hidden sm:block max-w-2xl leading-normal">
-                    {campaign.subline}
-                  </p>
-                </div>
-              </div>
-
-              {/* Right Side: CTA Button */}
-              <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
-                <a
-                  href={campaign.linkUrl}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    setClickNotification(`Demo sponsor ad clicked: "${campaign.sponsorName}". You can customize banner assets, destination links, or ad networks in Ad Settings.`);
-                    setTimeout(() => setClickNotification(null), 5000);
-                  }}
-                  className="px-3.5 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-stone-950 font-bold text-xs transition-transform active:scale-95 shadow-xs flex items-center gap-1.5 whitespace-nowrap min-h-[36px]"
-                >
-                  <span>{campaign.ctaText}</span>
-                  <ExternalLink className="w-3.5 h-3.5 text-stone-900" />
-                </a>
-
-                {/* Next Ad Rotator Button */}
-                <button
-                  onClick={() => setCurrentCampaignIndex((prev) => (prev + 1) % DEFAULT_CAMPAIGNS.length)}
-                  className="p-2 text-stone-400 hover:text-white rounded-lg hover:bg-white/10 transition-colors"
-                  title="Next Sponsor Campaign"
-                >
-                  <RotateCw className="w-3.5 h-3.5" />
-                </button>
-              </div>
-
-            </div>
-
-          </div>
-        )}
-
-        {clickNotification && (
-          <div className="mt-1.5 p-2 bg-stone-900 text-stone-100 rounded-lg text-xs flex items-center justify-between border border-stone-700 animate-in fade-in slide-in-from-top-1">
-            <div className="flex items-center gap-2">
-              <Info className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-              <span>{clickNotification}</span>
-            </div>
-            <button
-              onClick={() => setClickNotification(null)}
-              className="text-stone-400 hover:text-white p-0.5 ml-2"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        )}
+        ) : null}
 
       </div>
 
@@ -502,7 +343,7 @@ const WebBannerAdSpot: React.FC<BannerAdSpotProps> = ({
                   <span>Standard 728×90 Leaderboard / Mobile 320×50 Ad Spot</span>
                 </div>
                 <p className="text-[11px]">
-                  This banner spot is positioned prominently at the top of all operational views (Overview, Livestock, Grazing, Harvests, Medical). You can use built-in agricultural sponsor campaigns or paste custom Google AdSense / affiliate banner code.
+                  Configure an optional custom sponsor banner for this browser. No sponsor is displayed by default.
                 </p>
               </div>
 
@@ -521,8 +362,8 @@ const WebBannerAdSpot: React.FC<BannerAdSpotProps> = ({
                         : 'border-stone-200 bg-white text-stone-700'
                     }`}
                   >
-                    <div>🌾 Built-in Farm Sponsors</div>
-                    <div className="text-[10px] text-stone-500 font-normal">Rotating Tractor, Seed & Health campaigns</div>
+                    <div>No sponsor banner</div>
+                    <div className="text-[10px] text-stone-500 font-normal">Do not display a custom banner</div>
                   </button>
 
                   <button
@@ -582,21 +423,7 @@ const WebBannerAdSpot: React.FC<BannerAdSpotProps> = ({
                     />
                   </div>
                 </div>
-              ) : (
-                <div className="pt-2 border-t border-stone-100">
-                  <label className="flex items-center gap-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={autoRotate}
-                      onChange={(e) => setAutoRotate(e.target.checked)}
-                      className="rounded text-emerald-800 focus:ring-emerald-800"
-                    />
-                    <span className="text-stone-700 font-medium text-xs">
-                      Automatically rotate between sponsor campaigns every 12 seconds
-                    </span>
-                  </label>
-                </div>
-              )}
+              ) : null}
 
             </div>
 
@@ -609,8 +436,7 @@ const WebBannerAdSpot: React.FC<BannerAdSpotProps> = ({
                   setCustomHtml('');
                   setCustomBannerImageUrl('');
                   setCustomLinkUrl('');
-                  setAutoRotate(true);
-                  saveConfig();
+                  saveConfig({ customHtml: '', useCustomAd: false, customBannerImageUrl: '', customLinkUrl: '', isVisible });
                 }}
                 className="text-stone-400 hover:text-stone-700 text-xs"
               >
@@ -627,7 +453,7 @@ const WebBannerAdSpot: React.FC<BannerAdSpotProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={saveConfig}
+                  onClick={() => saveConfig()}
                   className="px-4 py-1.5 bg-emerald-800 hover:bg-emerald-700 text-white font-bold text-xs rounded-lg shadow-xs flex items-center gap-1.5"
                 >
                   <Check className="w-3.5 h-3.5" />

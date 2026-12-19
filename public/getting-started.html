@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Getting started with QK Farm Management</title>
+  <meta name="description" content="Learn how to start a farm record, track treatments and grazing, and keep a backup in QK Farm Management.">
+  <style>
+    :root { color-scheme: light; font-family: system-ui, sans-serif; background: #f7f7f4; color: #242a24; line-height: 1.65; }
+    body { margin: 0; }
+    header { background: #123b2d; color: white; padding: 2rem 1.25rem; }
+    header a { color: #d3f8df; }
+    main, header > div, footer { max-width: 52rem; margin: auto; }
+    main { padding: 1.5rem 1.25rem 3rem; }
+    h1 { line-height: 1.15; font-size: clamp(2rem, 5vw, 3rem); margin: 1rem 0; }
+    h2 { color: #174e38; line-height: 1.25; margin-top: 2.5rem; }
+    a { color: #126445; }
+    nav ul { padding-left: 1.3rem; }
+    li { margin: .4rem 0; }
+    .note { border-left: 4px solid #b67a15; padding: .5rem 1rem; background: #fff4dc; }
+    footer { border-top: 1px solid #d5ded6; padding: 1.5rem 1.25rem 3rem; }
+  </style>
+</head>
+<body>
+  <header><div>
+    <a href="./">QK Farm Management</a>
+    <h1>Getting started with your farm records</h1>
+    <p>A practical guide to setting up livestock, treatment, and grazing records, and keeping a backup.</p>
+  </div></header>
+  <main>
+    <nav aria-label="On this page">
+      <strong>In this guide</strong>
+      <ul>
+        <li><a href="#examples">Understand example data</a></li>
+        <li><a href="#livestock">Add an animal</a></li>
+        <li><a href="#medical">Record a treatment</a></li>
+        <li><a href="#grazing">Plan a grazing move</a></li>
+        <li><a href="#backup">Sync and back up your records</a></li>
+      </ul>
+    </nav>
+
+    <section id="examples">
+      <h2>1. Understand example data</h2>
+      <p>New installations may show example animals, treatments, pastures, and other records so you can explore the dashboard. These examples are not your farm's real records. Open an animal or a section of the dashboard to see how its details are organized.</p>
+      <p>When you are ready to start fresh, open <strong>Clear Demo Data (Start Fresh)</strong> from the app menu. Read the confirmation carefully: clearing removes the farm records shown in that dialog, including records you entered yourself. Export a backup first if there is anything you want to keep. You can choose whether to keep pastures before confirming.</p>
+      <p class="note">Do not use example animal health or withdrawal information to make decisions about your own livestock.</p>
+    </section>
+
+    <section id="livestock">
+      <h2>2. Add an animal</h2>
+      <ol>
+        <li>Open <a href="./?tab=livestock">Livestock</a> and choose <strong>Add New Animal</strong>.</li>
+        <li>Enter the ear tag, species, sex, breed, and birth date. Add a name or parent tags if you have them. Check the date and species rather than relying on the form's defaults.</li>
+        <li>Save the record, then open the animal from the registry to review its details and related history.</li>
+      </ol>
+      <p>For a larger herd, use <strong>Migrate Herd or Flock in Mass</strong> on the overview to review the available import options. Check imported tags and records before relying on them. Animal creation may require sign-in and an online plan check.</p>
+    </section>
+
+    <section id="medical">
+      <h2>3. Record a treatment</h2>
+      <ol>
+        <li>Open <a href="./?tab=medical">Medical</a> and choose <strong>Add Medical Record</strong>, or open an animal and choose <strong>Log Treatment</strong>.</li>
+        <li>Select the animal and enter the date, treatment, medication, and dose. If applicable, enter the withdrawal period and a follow-up date.</li>
+        <li>Save and review the record. The app can show a calculated withdrawal end date based on the information entered.</li>
+      </ol>
+      <p class="note">The app is a recordkeeping aid, not veterinary advice. Check medication instructions, applicable regulations, and your veterinarian's guidance independently; verify withdrawal dates before selling or using animal products.</p>
+    </section>
+
+    <section id="grazing">
+      <h2>4. Plan a grazing move</h2>
+      <ol>
+        <li>Open <a href="./?tab=grazing">Grazing</a>. Use <strong>Add Pasture</strong> to enter a paddock and <strong>Create Animal Group</strong> to describe the herd or flock using it.</li>
+        <li>Use <strong>Quick Move</strong> to select a group, destination pasture, and expected duration, or schedule a future move.</li>
+        <li>Review the grazing view as conditions change. Update your records when the actual move or duration differs from the plan.</li>
+      </ol>
+      <p>Rest-day and grazing information depends on the records you enter. Use field observations and your own management plan alongside the app.</p>
+    </section>
+
+    <section id="backup">
+      <h2>5. Sync and back up your records</h2>
+      <p>Use Google Sign-In with the same account on your devices for account-based sync. Check the sync indicator and let pending changes finish before switching devices or domains. A new domain has separate browser storage, so sync pending work on the old address first.</p>
+      <p>Use <strong>Export Backup CSV</strong> to open the backup and export options. Keep a backup in a safe place before clearing data, importing a replacement, reinstalling, or changing devices. Review the export options and retain the files you need; a CSV for one category is not necessarily a complete farm backup.</p>
+      <p>If something does not look right, review the account and selected farm before making changes. For help, <a href="https://qklabs.us/#contact">contact QK Labs</a>.</p>
+    </section>
+  </main>
+  <footer><a href="./">Open QK Farm</a> &middot; <a href="https://qklabs.us/privacy">Privacy policy</a> &middot; <a href="https://qklabs.us/#contact">Contact</a></footer>
+</body>
+</html>

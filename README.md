@@ -62,7 +62,7 @@ The Android build includes the Meta Audience Network mediation adapter for banne
 
 ## Web AdSense banner
 
-The PWA has a responsive AdSense banner for all account tiers, disabled by default. It runs only on `gen-lang-client-0588394786.web.app`; Android continues to use AdMob. Set `VITE_ADSENSE_MODE=privacy-test` at build time to load Google's tag and privacy messages without requesting the banner. Keep Auto ads off: Google's tag can otherwise place ads independently. The existing web sponsor banner remains in place during this test. Google Privacy & messaging must be published and the US Do Not Sell or Share link is provided by Google's AdSense message, not a custom override.
+The PWA has a responsive AdSense banner for all account tiers, disabled by default. It runs only on `gen-lang-client-0588394786.web.app`; Android continues to use AdMob. Set `VITE_ADSENSE_MODE=privacy-test` at build time to load Google's tag and privacy messages without requesting the banner. Keep Auto ads off: Google's tag can otherwise place ads independently. The web sponsor settings no longer display example campaigns; any existing locally configured custom banner remains available. Google Privacy & messaging must be published and the US Do Not Sell or Share link is provided by Google's AdSense message, not a custom override.
 
 Before enabling, wait for AdSense site approval, resolve the US message's experiment settings and European partner preview, and verify consent, revocation, and US opt-out signals in `privacy-test` mode on the approved site using Google's privacy-message test parameters. Do not click live ads. Confirm Google can review the signed-in app without exposing private farm data. Building with `VITE_ADSENSE_MODE=live` and deploying it can start live banner requests.
 
@@ -91,6 +91,8 @@ The farm name and icon are account settings and sync to signed-in devices. Uploa
 The installed Android app uses web assets bundled into its APK; deploying the website does not update an installed APK. After web or sync changes, run `npm run cap:build`, then build and distribute a new Android APK.
 
 Firebase Hosting deploys build both the original root app and the `/farm/`-scoped app used by `https://qklabs.us/farm/`. The QK Labs Cloudflare Worker proxies that path and `/api/*` to Firebase. A new domain has separate browser storage, so pending offline changes must be synced on the old address before switching.
+
+The public getting-started guide is served at `getting-started.html` under each app base path. Update it when the documented workflows or data handling change.
 
 Android release signing credentials are kept locally in `android/keystore.properties`, and the upload keystore belongs at `android/app/upload-keystore.jks`. Neither file is tracked by Git. To make a signed release, restore the upload keystore and create `android/keystore.properties` with `storeFile=app/upload-keystore.jks`, `storePassword`, `keyAlias`, and `keyPassword` values. Without these local files, release signing is not configured.
 

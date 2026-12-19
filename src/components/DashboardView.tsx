@@ -98,6 +98,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <p className="text-sm text-stone-500 mt-1">
             Real-time daily herd briefing, sick animal watch, gestation birthing countdowns, pasture days, and harvest yield analytics.
           </p>
+          <p className="text-sm text-stone-600 mt-2">
+            New to QK Farm? This app may include example records.{' '}
+            <a href={`${import.meta.env.BASE_URL}getting-started.html`} className="font-semibold text-emerald-800 underline underline-offset-2">
+              Read the getting-started guide
+            </a>
+          </p>
         </div>
 
         <div className="flex items-center gap-2.5 shrink-0 self-start sm:self-auto flex-wrap">
