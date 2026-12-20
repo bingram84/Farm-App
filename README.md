@@ -90,6 +90,12 @@ For safety, legacy unscoped local data and Firestore records without the matchin
 
 The farm name and icon are account settings and sync to signed-in devices. Uploaded logos are resized and compressed before syncing. The app header, browser tab icon, and web app manifest update when the settings change. Existing desktop shortcuts and browser-installed apps may need to be reinstalled to use the new name or icon. A native Android launcher icon is packaged into the app and cannot be changed per account from inside the app; changing that icon requires a new signed Android build.
 
+The Android launcher name is **The Farm**. Its fence icon source is
+`public/the-farm-icon.svg`, and the 512 × 512 Play Store icon is
+`public/play-store-icon-512.png`. Update the Play Console store listing separately
+when changing the app name or store icon. The submitted listing text is kept in
+[PLAY_STORE_LISTING.md](PLAY_STORE_LISTING.md).
+
 The installed Android app uses web assets bundled into its APK; deploying the website does not update an installed APK. After web or sync changes, run `npm run cap:build`, then build and distribute a new Android APK.
 
 Firebase Hosting deploys build both the original root app and the `/farm/`-scoped app used by `https://qklabs.us/farm/`. The QK Labs Cloudflare Worker proxies that path and `/api/*` to Firebase. A new domain has separate browser storage, so pending offline changes must be synced on the old address before switching.

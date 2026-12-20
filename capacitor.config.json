@@ -1,6 +1,6 @@
 {
   "appId": "com.qkfarm.managment",
-  "appName": "QK Farm Management",
+  "appName": "The Farm",
   "webDir": "dist",
   "bundledWebRuntime": false,
   "server": {
